@@ -384,9 +384,22 @@ internal object RecentTasksController {
     ): Any? {
         val failures = mutableListOf<String>()
 
-        fun attempt(method: String, vararg args: Any): Any? {
+        fun attempt(method: String): Any? {
             return try {
-                val result = XposedHelpers.callMethod(atm, method, *args)
+                // These framework methods declare primitive int/boolean parameters.
+                // Generic Xposed callMethod() infers boxed Integer/Boolean from Kotlin
+                // arguments, which can fail to match primitive signatures on some runtimes.
+                val primitiveParameterTypes = arrayOf(
+                    Int::class.javaPrimitiveType!!,
+                    Boolean::class.javaPrimitiveType!!,
+                )
+                val result = XposedHelpers.callMethod(
+                    atm,
+                    method,
+                    primitiveParameterTypes,
+                    taskId,
+                    false,
+                )
                 if (result == null) failures += "$method returned null"
                 result
             } catch (t: Throwable) {
@@ -395,23 +408,18 @@ internal object RecentTasksController {
             }
         }
 
-        // Used for the currently visible task only. updateCache=false requests real content
-        // rather than the app-theme snapshot variant.
+        // Capture the visible task directly. updateCache=false requests real content rather
+        // than the app-theme snapshot variant.
         if (forceCapture) {
-            attempt("takeTaskSnapshot", taskId, false)?.let { return it }
+            attempt("takeTaskSnapshot")?.let { return it }
         }
 
-        // Android 16 exposed the three-argument overload; newer platform builds may expose
-        // only the two-argument overload. Try the versioned form, then the stable form.
-        if (Build.VERSION.SDK_INT >= 36) {
-            attempt("getTaskSnapshot", taskId, false, true)?.let { return it }
-        }
-        attempt("getTaskSnapshot", taskId, false)?.let { return it }
+        // The stable public framework API uses (int, boolean). Keep the cached snapshot path
+        // first for background tasks, then try a fresh capture if no persisted snapshot exists.
+        attempt("getTaskSnapshot")?.let { return it }
 
-        // On platforms where getTaskSnapshot does not capture on cache miss, this can still
-        // capture a visible task. Background tasks should already have persisted snapshots.
         if (!forceCapture) {
-            attempt("takeTaskSnapshot", taskId, false)?.let { return it }
+            attempt("takeTaskSnapshot")?.let { return it }
         }
 
         log("RecentTasks: snapshot acquisition failed for task $taskId: ${failures.joinToString(" | ")}")

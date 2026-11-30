@@ -1,0 +1,8 @@
+{
+  "name": "CuM",
+  "description": "System gesture interception prototype using an Xposed InputFilter hook and a floating control overlay.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

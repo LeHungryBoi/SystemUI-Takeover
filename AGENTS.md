@@ -6,8 +6,8 @@ Instructions and engineering guidelines for coding agents working in this reposi
 
 ## Repository references
 
-EMPTY. Fill for this projetct
-edge x and doc for  the api 82 it use
+- `/reference/EdgeX`, A Lsposed module with custom gesture feature, code used for example and reference.
+- `/reference/EdgeX_ARCHITECTURE.md`, a index to EdgeX's architecure, used for look up feature. 如果需要看EdgeX是怎么实现一个功能的时候使用.
 
 ## Tone & Personality 
 

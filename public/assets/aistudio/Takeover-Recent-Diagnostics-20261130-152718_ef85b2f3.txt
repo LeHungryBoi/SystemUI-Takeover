@@ -1,0 +1,60 @@
+Takeover Recent Diagnostics
+Generated: 2026-11-30 15:27:18.091
+Package: com.wide.takeover
+Version: 1.0.0
+Android: 17 (SDK 37)
+Device: OnePlus PLR110
+Build: CP2A.260605.016 release-keys
+Fingerprint: OnePlus/PLR110/OP6117L1:16/BP2A.250605.015/B.c4db98_17de607_17d624d:user/release-keys
+App UID: 10765
+Process: com.wide.takeover
+App label: Takeover
+
+===== APP PROCESS =====
+2026-11-30 15:27:16.039 [I] Session started: package=com.wide.takeover, version=1.0.0, sdk=37, release=17, device=OnePlus PLR110, uid=10765
+2026-11-30 15:27:16.039 [I] Loaded 9 task(s); sessionBinderPresent=true; sessionAlive=true; uid=10765
+2026-11-30 15:27:16.068 [W] No snapshot HardwareBuffer for task 2267 (com.deepseek.chat)
+2026-11-30 15:27:16.068 [W] No snapshot HardwareBuffer for task 2249 (dev.imranr.obtainium)
+2026-11-30 15:27:16.068 [W] No snapshot HardwareBuffer for task 2268 (com.v2ray.ang)
+2026-11-30 15:27:16.069 [W] No snapshot HardwareBuffer for task 2254 (com.openai.chatgpt)
+2026-11-30 15:27:16.069 [W] No snapshot HardwareBuffer for task 2264 (org.mozilla.firefox)
+2026-11-30 15:27:16.070 [W] No snapshot HardwareBuffer for task 2262 (me.zhanghai.android.files)
+2026-11-30 15:27:16.070 [W] No snapshot HardwareBuffer for task 2251 (com.example.piliplus)
+2026-11-30 15:27:16.070 [W] No snapshot HardwareBuffer for task 2245 (org.chromium.webapk.adf6739885f1d376a_v2)
+2026-11-30 15:27:16.070 [W] No snapshot HardwareBuffer for task 2242 (org.fossify.gallery)
+2026-11-30 15:27:18.090 [I] User requested a diagnostics export
+
+===== SYSTEM SERVER / RECENTS BACKEND =====
+2026-11-30 15:27:16.028 [system_server] Session started: package=com.wide.takeover, version=1.0.0, appUid=10765, sdk=37, release=17, device=OnePlus PLR110
+2026-11-30 15:27:16.029 [system_server] RecentTasks: loaded 9 task(s)
+2026-11-30 15:27:16.030 [system_server] RecentTasks: snapshot acquisition failed for task 2267: takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean) | getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.030 [system_server] RecentTasks: no TaskSnapshot returned for task 2267
+2026-11-30 15:27:16.030 [system_server] RecentTasks: current task 2267 has no snapshot buffer
+2026-11-30 15:27:16.067 [system_server] RecentTasks: snapshot acquisition failed for task 2267: getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean) | takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.067 [system_server] RecentTasks: no TaskSnapshot returned for task 2267
+2026-11-30 15:27:16.067 [system_server] RecentTasks: snapshot buffer unavailable for task 2267
+2026-11-30 15:27:16.068 [system_server] RecentTasks: snapshot acquisition failed for task 2249: getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean) | takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.068 [system_server] RecentTasks: no TaskSnapshot returned for task 2249
+2026-11-30 15:27:16.068 [system_server] RecentTasks: snapshot buffer unavailable for task 2249
+2026-11-30 15:27:16.068 [system_server] RecentTasks: snapshot acquisition failed for task 2268: getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean) | takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.068 [system_server] RecentTasks: no TaskSnapshot returned for task 2268
+2026-11-30 15:27:16.068 [system_server] RecentTasks: snapshot buffer unavailable for task 2268
+2026-11-30 15:27:16.069 [system_server] RecentTasks: snapshot acquisition failed for task 2254: getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean) | takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.069 [system_server] RecentTasks: no TaskSnapshot returned for task 2254
+2026-11-30 15:27:16.069 [system_server] RecentTasks: snapshot buffer unavailable for task 2254
+2026-11-30 15:27:16.069 [system_server] RecentTasks: snapshot acquisition failed for task 2264: getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean) | takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.069 [system_server] RecentTasks: no TaskSnapshot returned for task 2264
+2026-11-30 15:27:16.069 [system_server] RecentTasks: snapshot buffer unavailable for task 2264
+2026-11-30 15:27:16.069 [system_server] RecentTasks: snapshot acquisition failed for task 2262: getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean) | takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.069 [system_server] RecentTasks: no TaskSnapshot returned for task 2262
+2026-11-30 15:27:16.069 [system_server] RecentTasks: snapshot buffer unavailable for task 2262
+2026-11-30 15:27:16.070 [system_server] RecentTasks: snapshot acquisition failed for task 2251: getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean) | takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.070 [system_server] RecentTasks: no TaskSnapshot returned for task 2251
+2026-11-30 15:27:16.070 [system_server] RecentTasks: snapshot buffer unavailable for task 2251
+2026-11-30 15:27:16.070 [system_server] RecentTasks: snapshot acquisition failed for task 2245: getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean) | takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.070 [system_server] RecentTasks: no TaskSnapshot returned for task 2245
+2026-11-30 15:27:16.070 [system_server] RecentTasks: snapshot buffer unavailable for task 2245
+2026-11-30 15:27:16.070 [system_server] RecentTasks: snapshot acquisition failed for task 2242: getTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#getTaskSnapshot(int,boolean) | takeTaskSnapshot: NoSuchMethodError: com.android.server.wm.ActivityTaskManagerService#takeTaskSnapshot(int,boolean)
+2026-11-30 15:27:16.070 [system_server] RecentTasks: no TaskSnapshot returned for task 2242
+2026-11-30 15:27:16.070 [system_server] RecentTasks: snapshot buffer unavailable for task 2242
+2026-11-30 15:27:18.091 [system_server] Diagnostics report requested by app UID=10765

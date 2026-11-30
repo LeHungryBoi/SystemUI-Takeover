@@ -35,12 +35,14 @@ internal object RecentTasksController {
             val tasks = queryRecentTasks(context, atm, diagnosticLog)
             diagnosticLog("RecentTasks: loaded ${tasks.size} task(s)")
 
+            TaskSnapshotBridge.resetSessionDiagnostics()
             clearPreCapturedSnapshots()
             tasks.firstOrNull()?.let { topTask ->
                 if (atm != null) {
-                    val buffer = fetchTaskSnapshotBuffer(
-                        atm,
-                        topTask.taskId,
+                    val buffer = TaskSnapshotBridge.fetchTaskSnapshotBuffer(
+                        atm = atm,
+                        taskId = topTask.taskId,
+                        userId = currentUserId(),
                         forceCapture = true,
                         log = diagnosticLog,
                     )
@@ -95,7 +97,13 @@ internal object RecentTasksController {
             return try {
                 val buffer = preCapturedSnapshots.remove(taskId)
                     ?: atm?.let {
-                        fetchTaskSnapshotBuffer(it, taskId, forceCapture = false, log = log)
+                        TaskSnapshotBridge.fetchTaskSnapshotBuffer(
+                            atm = it,
+                            taskId = taskId,
+                            userId = currentUserId(),
+                            forceCapture = false,
+                            log = log,
+                        )
                     }
                 if (buffer == null) {
                     log("RecentTasks: snapshot buffer unavailable for task $taskId")
@@ -358,148 +366,6 @@ internal object RecentTasksController {
         XposedHelpers.getObjectField(target, "baseIntent") as? Intent
     } catch (_: Throwable) {
         null
-    }
-
-    private fun fetchTaskSnapshotBuffer(
-        atm: Any,
-        taskId: Int,
-        forceCapture: Boolean,
-        log: (String) -> Unit,
-    ): HardwareBuffer? {
-        val snapshot = acquireTaskSnapshot(atm, taskId, forceCapture, log)
-        if (snapshot == null) {
-            log("RecentTasks: no TaskSnapshot returned for task $taskId")
-            return null
-        }
-
-        return extractHardwareBuffer(snapshot, taskId, log)
-    }
-
-    private fun acquireTaskSnapshot(
-        atm: Any,
-        taskId: Int,
-        forceCapture: Boolean,
-        log: (String) -> Unit,
-    ): Any? {
-        val failures = mutableListOf<String>()
-
-        fun attemptAndroid17Manager(method: String): Any? {
-            return try {
-                // Android 17 moved snapshot access off ActivityTaskManagerService and into
-                // the ITaskSnapshotManager Binder returned by getTaskSnapshotManager().
-                val manager = XposedHelpers.callMethod(atm, "getTaskSnapshotManager")
-                    ?: throw IllegalStateException("getTaskSnapshotManager() returned null")
-                val result = when (method) {
-                    "getTaskSnapshot" -> XposedHelpers.callMethod(
-                        manager,
-                        method,
-                        arrayOf(
-                            Int::class.javaPrimitiveType!!,
-                            Long::class.javaPrimitiveType!!,
-                            Int::class.javaPrimitiveType!!,
-                        ),
-                        taskId,
-                        -1L, // No client-side snapshot; request the latest available snapshot.
-                        1,   // TaskSnapshotManager.RESOLUTION_HIGH
-                    )
-                    "takeTaskSnapshot" -> XposedHelpers.callMethod(
-                        manager,
-                        method,
-                        arrayOf(
-                            Int::class.javaPrimitiveType!!,
-                            Boolean::class.javaPrimitiveType!!,
-                            Boolean::class.javaPrimitiveType!!,
-                            Boolean::class.javaPrimitiveType!!,
-                        ),
-                        taskId,
-                        false, // Do not persist/update the global cache.
-                        false, // Keep full resolution.
-                        false, // Do not include window decorations.
-                    )
-                    else -> throw IllegalArgumentException("Unsupported snapshot method: $method")
-                }
-                if (result == null) failures += "Android17 ITaskSnapshotManager.$method returned null"
-                else log("RecentTasks: acquired task $taskId via Android 17 ITaskSnapshotManager.$method")
-                result
-            } catch (t: Throwable) {
-                failures += "Android17 ITaskSnapshotManager.$method: ${t.javaClass.simpleName}: ${t.message}"
-                null
-            }
-        }
-
-        fun attemptLegacy(method: String): Any? {
-            return try {
-                // Android 16 and earlier expose these methods directly on ATM.
-                val result = XposedHelpers.callMethod(
-                    atm,
-                    method,
-                    arrayOf(
-                        Int::class.javaPrimitiveType!!,
-                        Boolean::class.javaPrimitiveType!!,
-                    ),
-                    taskId,
-                    false,
-                )
-                if (result == null) failures += "Legacy ATM.$method returned null"
-                else log("RecentTasks: acquired task $taskId via legacy ATM.$method")
-                result
-            } catch (t: Throwable) {
-                failures += "Legacy ATM.$method: ${t.javaClass.simpleName}: ${t.message}"
-                null
-            }
-        }
-
-        // Android 17's manager is the supported snapshot path. For the visible task,
-        // capture fresh real content; for background tasks, prefer the cached snapshot.
-        if (forceCapture) {
-            attemptAndroid17Manager("takeTaskSnapshot")?.let { return it }
-        } else {
-            attemptAndroid17Manager("getTaskSnapshot")?.let { return it }
-        }
-
-        if (!forceCapture) {
-            attemptAndroid17Manager("takeTaskSnapshot")?.let { return it }
-        }
-
-        // Keep compatibility with Android 16 and older framework implementations.
-        if (forceCapture) {
-            attemptLegacy("takeTaskSnapshot")?.let { return it }
-        }
-        attemptLegacy("getTaskSnapshot")?.let { return it }
-        if (!forceCapture) {
-            attemptLegacy("takeTaskSnapshot")?.let { return it }
-        }
-
-        log(
-            "RecentTasks: snapshot acquisition failed for task $taskId; " +
-                "ATM type=${atm.javaClass.name}; failures=${failures.joinToString(" | ")}",
-        )
-        return null
-    }
-
-    private fun extractHardwareBuffer(
-        snapshot: Any,
-        taskId: Int,
-        log: (String) -> Unit,
-    ): HardwareBuffer? {
-        return try {
-            val buffer = XposedHelpers.callMethod(snapshot, "getHardwareBuffer") as? HardwareBuffer
-            if (buffer == null) {
-                log(
-                    "RecentTasks: TaskSnapshot for $taskId returned no HardwareBuffer " +
-                        "(snapshotType=${snapshot.javaClass.name})",
-                )
-            }
-            buffer
-        } catch (t: Throwable) {
-            // TaskSnapshot.getSnapshot() returns GraphicBuffer, not HardwareBuffer. Do not
-            // cast it as a HardwareBuffer; getHardwareBuffer() is the correct API.
-            log(
-                "RecentTasks: getHardwareBuffer() failed for task $taskId: " +
-                    "${t.javaClass.simpleName}: ${t.message}",
-            )
-            null
-        }
     }
 
     private fun resolveActivityTaskManagerService(log: (String) -> Unit): Any? {

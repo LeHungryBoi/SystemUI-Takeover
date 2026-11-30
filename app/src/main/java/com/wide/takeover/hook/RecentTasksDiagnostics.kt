@@ -2,7 +2,6 @@ package com.wide.takeover.hook
 
 import android.content.Context
 import android.os.Build
-import android.os.UserHandle
 import com.wide.takeover.BuildConfig
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
@@ -23,7 +22,7 @@ internal object RecentTasksDiagnostics {
         append(
             "Session started: package=${BuildConfig.APPLICATION_ID}, version=${BuildConfig.VERSION_NAME}, " +
                 "appUid=$appUid, sdk=${Build.VERSION.SDK_INT}, release=${Build.VERSION.RELEASE}, " +
-                "device=${Build.MANUFACTURER} ${Build.MODEL}, userId=${UserHandle.myUserId()}",
+                "device=${Build.MANUFACTURER} ${Build.MODEL}",
         )
         return { message ->
             append(message)

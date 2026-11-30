@@ -155,6 +155,10 @@ class ActionVisibilityPolicyTest {
                 "Expected dummy_takeover visible in scope=$scope",
                 ActionVisibilityPolicy.isVisible(AppConfig.DUMMY_TAKEOVER_ACTION, scope),
             )
+            assertTrue(
+                "Expected custom_recents visible in scope=$scope",
+                ActionVisibilityPolicy.isVisible(AppConfig.CUSTOM_RECENTS_ACTION, scope),
+            )
             sampleCodes.forEach { code ->
                 assertTrue(
                     "Mismatch for code=$code in scope=$scope",

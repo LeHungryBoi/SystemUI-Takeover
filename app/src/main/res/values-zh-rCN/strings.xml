@@ -684,4 +684,18 @@
     <string name="takeover_dismiss">关闭页面</string>
     <string name="takeover_gesture_settings">手势设置</string>
     <string name="takeover_footer_meta">底部边缘 · 上滑触发</string>
+
+    <!-- 自定义最近任务 -->
+    <string name="action_custom_recents">自定义最近任务</string>
+    <string name="recents_active_count">%d 个任务</string>
+    <string name="recents_clear_all">全部清除</string>
+    <string name="recents_mode_deck">层叠视图</string>
+    <string name="recents_mode_grid">网格视图</string>
+    <string name="recents_current_badge">当前</string>
+    <string name="recents_close_task_desc">关闭 %s</string>
+    <string name="recents_dismiss_desc">关闭最近任务</string>
+    <string name="recents_empty_title">暂无最近应用</string>
+    <string name="recents_empty_subtitle">上滑卡片可关闭单个任务，点击图标或卡片可切换应用。</string>
+    <string name="recents_done">完成</string>
+    <string name="recents_swipe_hint">上滑关闭 · 点击切换</string>
 </resources>

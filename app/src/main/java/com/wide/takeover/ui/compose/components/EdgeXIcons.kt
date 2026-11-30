@@ -89,6 +89,7 @@ object EdgeXIcons {
     @DrawableRes val KoFi = R.drawable.ic_ko_fi
     @DrawableRes val Eth = R.drawable.ic_eth
     @DrawableRes val Takeover = R.drawable.ic_takeover
+    @DrawableRes val CustomRecents = R.drawable.ic_custom_recents
 }
 
 @Composable

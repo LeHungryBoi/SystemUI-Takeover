@@ -38,6 +38,7 @@ val allActionSelectionItems = listOf(
     ActionSelectionItem("back", R.string.action_back, EdgeXIcons.Back),
     ActionSelectionItem("home", R.string.action_home, EdgeXIcons.Home),
     ActionSelectionItem("recents", R.string.action_recents, EdgeXIcons.Recents),
+    ActionSelectionItem(AppConfig.CUSTOM_RECENTS_ACTION, R.string.action_custom_recents, EdgeXIcons.CustomRecents),
     ActionSelectionItem(AppConfig.NATIVE_QUICK_SETTINGS_ACTION, R.string.action_expand_quick_settings, R.drawable.ic_quick_settings),
     ActionSelectionItem(AppConfig.QUICK_SETTINGS_PANEL_ACTION, R.string.action_quick_settings_panel, R.drawable.ic_quick_settings),
     ActionSelectionItem("expand_notifications", R.string.action_expand_notifications, EdgeXIcons.Notifications),

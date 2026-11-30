@@ -53,6 +53,7 @@ class AppConfigContractTest {
 
         assertEquals("bottom" to "swipe_up", AppConfig.gestureActionParts(actionKey))
         assertTrue(AppConfig.isActiveActionValue(AppConfig.DUMMY_TAKEOVER_ACTION))
+        assertTrue(AppConfig.isActiveActionValue(AppConfig.CUSTOM_RECENTS_ACTION))
         assertTrue(HookConfigSnapshot.isHookRuntimeKey(actionKey))
         assertTrue(HookConfigSnapshot.isHookRuntimeKey(zoneKey))
         assertTrue(HookConfigSnapshot.isHookRuntimeKey(AppConfig.GESTURES_ENABLED))

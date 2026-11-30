@@ -337,6 +337,7 @@ class PanelConfigActivity : AppCompatActivity() {
         action == "toggle_mobile_data" -> R.drawable.ic_mobile_data
         action == AppConfig.TOGGLE_IMMERSIVE_MODE_ACTION -> R.drawable.ic_immersive_mode
         action == AppConfig.DUMMY_TAKEOVER_ACTION -> R.drawable.ic_takeover
+        action == AppConfig.CUSTOM_RECENTS_ACTION -> R.drawable.ic_custom_recents
         else -> R.drawable.ic_action_dot
     }
 

@@ -390,6 +390,7 @@ private class PanelOverlayWindow(
         action == "toggle_mobile_data" -> "Data"
         action == AppConfig.TOGGLE_IMMERSIVE_MODE_ACTION -> "Immersive"
         action == AppConfig.DUMMY_TAKEOVER_ACTION -> "Takeover"
+        action == AppConfig.CUSTOM_RECENTS_ACTION -> "Custom Recents"
         action.startsWith("launch_app:") -> "App"
         action.startsWith("app_shortcut:") -> "Shortcut"
         action.startsWith("shell:") -> "Shell"
@@ -526,6 +527,7 @@ private class PanelOverlayWindow(
         action == AppConfig.SIDE_BAR_RIGHT_ACTION -> R.drawable.ic_side_bar_right
         action == AppConfig.QUICK_SETTINGS_PANEL_ACTION -> R.drawable.ic_quick_settings
         action == AppConfig.DUMMY_TAKEOVER_ACTION -> R.drawable.ic_takeover
+        action == AppConfig.CUSTOM_RECENTS_ACTION -> R.drawable.ic_custom_recents
         else -> R.drawable.ic_action_dot
     }
 }

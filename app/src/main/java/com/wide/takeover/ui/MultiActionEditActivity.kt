@@ -390,6 +390,7 @@ class MultiActionEditActivity : AppCompatActivity() {
         step.code.startsWith("app_shortcut:") -> R.drawable.ic_app_shortcut
         step.code.startsWith("shell:") -> R.drawable.ic_terminal
         step.code.startsWith("multi_action:") -> R.drawable.ic_multi_action
+        step.code == com.wide.takeover.config.AppConfig.CUSTOM_RECENTS_ACTION -> R.drawable.ic_custom_recents
         else -> R.drawable.ic_action_dot
     }
 }

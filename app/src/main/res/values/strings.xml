@@ -685,4 +685,18 @@
     <string name="takeover_dismiss">Dismiss</string>
     <string name="takeover_gesture_settings">Gesture Settings</string>
     <string name="takeover_footer_meta">BOTTOM EDGE · SWIPE UP</string>
+
+    <!-- Custom Recents -->
+    <string name="action_custom_recents">Custom Recents</string>
+    <string name="recents_active_count">%d Active</string>
+    <string name="recents_clear_all">Clear All</string>
+    <string name="recents_mode_deck">Deck view</string>
+    <string name="recents_mode_grid">Grid view</string>
+    <string name="recents_current_badge">CURRENT</string>
+    <string name="recents_close_task_desc">Close %s</string>
+    <string name="recents_dismiss_desc">Close recents</string>
+    <string name="recents_empty_title">No recent apps</string>
+    <string name="recents_empty_subtitle">Swipe up on any card to close it, or return when apps are open.</string>
+    <string name="recents_done">Done</string>
+    <string name="recents_swipe_hint">Swipe up to close · Tap to switch</string>
 </resources>

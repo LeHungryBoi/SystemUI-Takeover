@@ -1277,6 +1277,7 @@ private fun iconForStep(step: MultiActionStep): Int = when {
     step.code == ActionFlowStore.ACTION_ABORT -> R.drawable.ic_abort
     step.code == ActionFlowStore.ACTION_STOP_ALL -> R.drawable.ic_stop_all
     step.code == AppConfig.DUMMY_TAKEOVER_ACTION -> R.drawable.ic_takeover
+    step.code == AppConfig.CUSTOM_RECENTS_ACTION -> R.drawable.ic_custom_recents
     else -> R.drawable.ic_action_dot
 }
 

@@ -345,6 +345,9 @@ internal class GestureActionDispatcher(
             action == AppConfig.DUMMY_TAKEOVER_ACTION -> {
                 launchTakeoverActivity(context)
             }
+            action == AppConfig.CUSTOM_RECENTS_ACTION -> {
+                RecentTasksController.openCustomRecents(context, log)
+            }
         }
     }
 
@@ -612,6 +615,7 @@ internal class GestureActionDispatcher(
         action == AppConfig.TOGGLE_IMMERSIVE_MODE_ACTION -> R.drawable.ic_immersive_mode
         action == "game_mode"                    -> R.drawable.ic_game_mode
         action == AppConfig.DUMMY_TAKEOVER_ACTION -> R.drawable.ic_takeover
+        action == AppConfig.CUSTOM_RECENTS_ACTION -> R.drawable.ic_custom_recents
         else                                 -> 0
     }
 
@@ -657,6 +661,7 @@ internal class GestureActionDispatcher(
         action == AppConfig.TOGGLE_IMMERSIVE_MODE_ACTION -> "Immersive"
         action == "game_mode"         -> "GameMode"
         action == AppConfig.DUMMY_TAKEOVER_ACTION -> "Takeover"
+        action == AppConfig.CUSTOM_RECENTS_ACTION -> "Custom Recents"
         else                          -> action.take(8)
     }
 

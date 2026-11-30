@@ -78,6 +78,7 @@ class ActionSelectionActivity : AppCompatActivity() {
             code == AppConfig.TOGGLE_IMMERSIVE_MODE_ACTION -> R.drawable.ic_immersive_mode
             code == "game_mode" -> R.drawable.ic_game_mode
             code == AppConfig.DUMMY_TAKEOVER_ACTION -> R.drawable.ic_takeover
+            code == AppConfig.CUSTOM_RECENTS_ACTION -> R.drawable.ic_custom_recents
             else -> R.drawable.ic_action_dot
         }
 
@@ -164,6 +165,7 @@ class ActionSelectionActivity : AppCompatActivity() {
                 AppConfig.SIDE_BAR_LEFT_ACTION -> R.string.action_left_side_bar
                 AppConfig.SIDE_BAR_RIGHT_ACTION -> R.string.action_right_side_bar
                 AppConfig.DUMMY_TAKEOVER_ACTION -> R.string.action_dummy_takeover
+                AppConfig.CUSTOM_RECENTS_ACTION -> R.string.action_custom_recents
                 else -> 0
             }
             if (resId != 0) {
@@ -180,6 +182,7 @@ class ActionSelectionActivity : AppCompatActivity() {
         ActionItem(getString(R.string.action_back), "back", R.drawable.ic_arrow_back),
         ActionItem(getString(R.string.action_home), "home", R.drawable.ic_home),
         ActionItem(getString(R.string.action_recents), "recents", R.drawable.ic_recents),
+        ActionItem(getString(R.string.action_custom_recents), AppConfig.CUSTOM_RECENTS_ACTION, R.drawable.ic_custom_recents),
         ActionItem(getString(R.string.action_expand_quick_settings), AppConfig.NATIVE_QUICK_SETTINGS_ACTION, R.drawable.ic_quick_settings),
         ActionItem(getString(R.string.action_quick_settings_panel), AppConfig.QUICK_SETTINGS_PANEL_ACTION, R.drawable.ic_quick_settings),
         ActionItem(getString(R.string.action_expand_notifications), "expand_notifications", R.drawable.ic_notifications),

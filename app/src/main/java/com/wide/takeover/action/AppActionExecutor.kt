@@ -43,6 +43,7 @@ object AppActionExecutor {
         code.startsWith("app_shortcut:") -> { launchShortcut(context, code); true }
         code.startsWith("shell:") -> { executeShell(context, code); true }
         code == AppConfig.DUMMY_TAKEOVER_ACTION -> { launchTakeoverActivity(context); true }
+        code == AppConfig.CUSTOM_RECENTS_ACTION -> { launchCustomRecents(context); true }
         else -> false
     }
 
@@ -158,7 +159,7 @@ object AppActionExecutor {
         code == "home" || code == "back" || code == "recent" || code == "recents"
             || code == "lock_screen" || code == "notifications" || code == "expand_notifications"
             || code == "quick_settings" -> 600L
-        code.startsWith("launch_app:") || code.startsWith("app_shortcut:") || code == AppConfig.DUMMY_TAKEOVER_ACTION -> 500L
+        code.startsWith("launch_app:") || code.startsWith("app_shortcut:") || code == AppConfig.DUMMY_TAKEOVER_ACTION || code == AppConfig.CUSTOM_RECENTS_ACTION -> 500L
         code == "screenshot" || code == "clear_background" || code == "refreeze" -> 300L
         code == "prev_app" || code == "next_app" -> 500L
         else -> 150L
@@ -219,6 +220,33 @@ object AppActionExecutor {
                 )
             }
             context.startActivity(intent)
+        }
+    }
+
+    private fun launchCustomRecents(context: Context) {
+        runCatching {
+            val broadcastIntent = Intent(com.wide.takeover.config.HookConfigSnapshot.ACTION_EXECUTE_ACTION).apply {
+                putExtra(
+                    com.wide.takeover.config.HookConfigSnapshot.EXTRA_ACTION_CODE,
+                    AppConfig.CUSTOM_RECENTS_ACTION,
+                )
+            }
+            context.sendBroadcast(broadcastIntent)
+        }.onFailure {
+            runCatching {
+                val intent = Intent().apply {
+                    component = ComponentName(
+                        BuildConfig.APPLICATION_ID,
+                        "com.wide.takeover.ui.CustomRecentsActivity",
+                    )
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                    )
+                }
+                context.startActivity(intent)
+            }
         }
     }
 }

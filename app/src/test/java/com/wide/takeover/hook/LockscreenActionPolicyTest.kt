@@ -26,5 +26,6 @@ class LockscreenActionPolicyTest {
         assertTrue(LockscreenActionPolicy.requiresUnlock("fast_scroll:to_top"))
         assertTrue(LockscreenActionPolicy.requiresUnlock("clipboard"))
         assertTrue(LockscreenActionPolicy.requiresUnlock(AppConfig.DUMMY_TAKEOVER_ACTION))
+        assertTrue(LockscreenActionPolicy.requiresUnlock(AppConfig.CUSTOM_RECENTS_ACTION))
     }
 }

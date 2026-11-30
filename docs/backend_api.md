@@ -21,6 +21,20 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
   - Hook process (`GestureActionDispatcher`): launches `ComponentName(BuildConfig.APPLICATION_ID, "com.wide.takeover.ui.DummyTakeoverActivity")` with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_SINGLE_TOP | FLAG_ACTIVITY_CLEAR_TOP`.
   - App process (`AppActionExecutor`): launches `DummyTakeoverActivity` directly with `500L` ms step settle duration for multi-action previews.
 
+## Action Identifier: `custom_recents`
+
+- **Constant**: `AppConfig.CUSTOM_RECENTS_ACTION = "custom_recents"`
+- **Visibility (`ActionVisibilityPolicy`)**: Visible in all picker scopes (`GESTURE`, `KEY`, `PIE_SLOT`, `CUSTOM_PANEL_SLOT`, `SIDE_BAR_SLOT`, `MULTI_ACTION_EDITOR`, condition branches, and sub-gestures).
+- **Lockscreen Policy (`LockscreenActionPolicy`)**: `requiresUnlock("custom_recents") == true` (queued until unlock when keyguard is locked).
+- **Execution & IPC (`IRecentsSession`)**:
+  - Hook process (`RecentTasksController`): queries `IActivityTaskManager`/`ActivityManager` recent tasks, filters out home launchers and Takeover switcher activities via `RecentTaskFilter`, pre-captures the top task's `TaskSnapshot` `HardwareBuffer`, and launches `com.wide.takeover.ui.CustomRecentsActivity` with `ArrayList<RecentTaskItem>` (`extra_recent_tasks`) and an `IRecentsSession` Binder (`extra_recents_session_bundle` / `extra_recents_session_binder`).
+  - `IRecentsSession` AIDL contract (UID-verified to `com.wide.takeover`):
+    - `getTaskSnapshotBuffer(taskId: Int): HardwareBuffer?`
+    - `switchToTask(taskId: Int): Boolean`
+    - `removeTask(taskId: Int): Boolean`
+    - `clearAllTasks(): Int`
+  - App process (`AppActionExecutor`): dispatches `HookConfigSnapshot.ACTION_EXECUTE_ACTION` (`"custom_recents"`) to `system_server` (with direct `CustomRecentsActivity` launch fallback) and `500L` ms step settle duration.
+
 ## Cross-Process Sync & Isolated Paths
 
 - Snapshot file (`HookConfigSnapshot`): `/data/system/takeover/hook_config.properties` (fallback `/data/user_de/0/com.wide.takeover/files/hook_config.properties`).

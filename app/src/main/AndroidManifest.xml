@@ -53,6 +53,13 @@
             android:theme="@style/Theme.EdgeX" />
 
         <activity
+            android:name=".ui.CustomRecentsActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.EdgeX.RecentsOverlay" />
+
+        <activity
             android:name=".ui.GesturesActivity"
             android:exported="false"
             android:theme="@style/Theme.EdgeX" />

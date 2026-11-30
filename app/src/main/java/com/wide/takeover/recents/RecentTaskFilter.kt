@@ -14,6 +14,7 @@ object RecentTaskFilter {
     private val EXCLUDED_CLASSES = setOf(
         "${BuildConfig.APPLICATION_ID}.ui.CustomRecentsActivity",
         "${BuildConfig.APPLICATION_ID}.ui.DummyTakeoverActivity",
+        "${BuildConfig.APPLICATION_ID}.ui.TakeoverHomeActivity",
     )
 
     fun filterTasks(

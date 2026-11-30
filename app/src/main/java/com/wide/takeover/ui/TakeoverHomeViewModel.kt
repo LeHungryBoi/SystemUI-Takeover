@@ -1,0 +1,376 @@
+package com.wide.takeover.ui
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.wide.takeover.IRecentsSession
+import com.wide.takeover.config.AppConfig
+import com.wide.takeover.config.HookConfigSnapshot
+import com.wide.takeover.config.TakeoverSessionHolder
+import com.wide.takeover.config.getConfigString
+import com.wide.takeover.config.putConfig
+import com.wide.takeover.diagnostics.RecentDiagnostics
+import com.wide.takeover.hook.RecentTasksController
+import com.wide.takeover.recents.RecentTaskItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+data class TakeoverHomeUiState(
+    val dockApps: List<LaunchableAppEntry> = emptyList(),
+    val workspacePages: List<List<LaunchableAppEntry>> = listOf(emptyList(), emptyList()),
+    val allApps: List<LaunchableAppEntry> = emptyList(),
+    val homePageIndex: Int = AppConfig.LAUNCHER_HOME_PAGE_DEFAULT,
+    val searchQuery: String = "",
+    val appIcons: Map<String, ImageBitmap?> = emptyMap(),
+    val tasks: List<RecentTaskItem> = emptyList(),
+    val thumbnails: Map<Int, ImageBitmap?> = emptyMap(),
+    val viewMode: RecentsViewMode = RecentsViewMode.GRID,
+    val isClearingAll: Boolean = false,
+    val hasSession: Boolean = false,
+)
+
+class TakeoverHomeViewModel : ViewModel() {
+
+    private val _uiState = MutableStateFlow(TakeoverHomeUiState())
+    val uiState: StateFlow<TakeoverHomeUiState> = _uiState.asStateFlow()
+
+    private val iconBoundsMap = ConcurrentHashMap<String, Rect>()
+
+    @Volatile
+    private var firstRecentsCardBounds: Rect? = null
+
+    private var appsLoaded = false
+    private var snapshotJob: Job? = null
+    private var boundsPushJob: Job? = null
+    private var sessionObserverJob: Job? = null
+
+    fun initialize(context: Context, intent: Intent?) {
+        ensureSessionObserver()
+        val storedHome = context.getConfigString(
+            AppConfig.LAUNCHER_HOME_PAGE_INDEX,
+            AppConfig.LAUNCHER_HOME_PAGE_DEFAULT.toString(),
+        ).toIntOrNull() ?: AppConfig.LAUNCHER_HOME_PAGE_DEFAULT
+        _uiState.update { it.copy(homePageIndex = storedHome.coerceAtLeast(0)) }
+
+        if (!appsLoaded) {
+            appsLoaded = true
+            loadInstalledApps(context.applicationContext)
+        }
+        handleIntent(context, intent)
+    }
+
+    fun handleIntent(context: Context, intent: Intent?) {
+        val binder = intent?.getBundleExtra(RecentTasksController.EXTRA_SESSION_BUNDLE)
+            ?.getBinder(RecentTasksController.EXTRA_SESSION_BINDER)
+        if (binder != null) {
+            TakeoverSessionHolder.attachSessionBinder(binder)
+        } else if (TakeoverSessionHolder.session.value?.asBinder()?.isBinderAlive != true) {
+            context.sendBroadcast(Intent(HookConfigSnapshot.ACTION_REQUEST_HOME_SESSION))
+        }
+
+        val intentTasks = intent?.let(::extractTasksFromIntent)
+        if (!intentTasks.isNullOrEmpty()) {
+            applyTasks(intentTasks, TakeoverSessionHolder.session.value)
+        } else {
+            refreshTasks(forceRefresh = true)
+        }
+    }
+
+    fun refreshTasks(forceRefresh: Boolean = true) {
+        val activeSession = TakeoverSessionHolder.session.value
+        if (activeSession == null || !activeSession.asBinder().isBinderAlive) return
+        if (!forceRefresh && _uiState.value.tasks.isNotEmpty()) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val tasks = runCatching { activeSession.refreshRecentTasks() }.getOrNull().orEmpty()
+            applyTasks(tasks, activeSession)
+        }
+    }
+
+    fun setHomePageIndex(context: Context, pageIndex: Int) {
+        val safeIndex = LauncherPageAllocator.resolveHomePageIndex(
+            storedIndex = pageIndex,
+            pageCount = _uiState.value.workspacePages.size,
+        )
+        _uiState.update { it.copy(homePageIndex = safeIndex) }
+        context.putConfig(AppConfig.LAUNCHER_HOME_PAGE_INDEX, safeIndex.toString())
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun toggleViewMode() {
+        _uiState.update { current ->
+            current.copy(
+                viewMode = if (current.viewMode == RecentsViewMode.GRID) {
+                    RecentsViewMode.DECK
+                } else {
+                    RecentsViewMode.GRID
+                },
+            )
+        }
+    }
+
+    fun reportIconBounds(packageName: String, rect: Rect) {
+        if (rect.isEmpty) return
+        val existing = iconBoundsMap[packageName]
+        if (existing == rect) return
+        iconBoundsMap[packageName] = Rect(rect)
+        scheduleBoundsPush()
+    }
+
+    fun reportFirstRecentsCardBounds(rect: Rect?) {
+        if (rect == null || rect.isEmpty) return
+        if (firstRecentsCardBounds == rect) return
+        firstRecentsCardBounds = Rect(rect)
+        scheduleBoundsPush()
+    }
+
+    fun launchApp(
+        context: Context,
+        entry: LaunchableAppEntry,
+        sourceBounds: Rect?,
+        onLaunched: () -> Unit = {},
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val activeSession = TakeoverSessionHolder.session.value
+            val launchedViaHook = if (activeSession != null && activeSession.asBinder().isBinderAlive) {
+                runCatching { activeSession.launchAppWithBounds(entry.packageName, sourceBounds) }
+                    .getOrDefault(false)
+            } else {
+                false
+            }
+
+            withContext(Dispatchers.Main) {
+                if (!launchedViaHook) {
+                    val launchIntent = context.packageManager.getLaunchIntentForPackage(entry.packageName)?.apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                    }
+                    if (launchIntent != null) {
+                        runCatching { context.startActivity(launchIntent) }
+                    }
+                }
+                onLaunched()
+            }
+        }
+    }
+
+    fun switchToTask(
+        task: RecentTaskItem,
+        sourceBounds: Rect?,
+        onComplete: () -> Unit,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val activeSession = TakeoverSessionHolder.session.value
+            val switched = if (activeSession != null && activeSession.asBinder().isBinderAlive) {
+                runCatching { activeSession.switchToTaskWithBounds(task.taskId, sourceBounds) }
+                    .getOrDefault(false)
+            } else {
+                false
+            }
+            withContext(Dispatchers.Main) {
+                if (switched) {
+                    onComplete()
+                }
+            }
+        }
+    }
+
+    fun dismissTask(task: RecentTaskItem) {
+        _uiState.update { current ->
+            current.copy(
+                tasks = current.tasks.filterNot { it.taskId == task.taskId },
+                thumbnails = current.thumbnails - task.taskId,
+            )
+        }
+        val activeSession = TakeoverSessionHolder.session.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { activeSession.removeTask(task.taskId) }
+        }
+    }
+
+    fun clearAllTasks(onComplete: () -> Unit) {
+        if (_uiState.value.isClearingAll) return
+        _uiState.update { it.copy(isClearingAll = true) }
+        val activeSession = TakeoverSessionHolder.session.value
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { activeSession?.clearAllTasks() }
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(tasks = emptyList(), thumbnails = emptyMap(), isClearingAll = false) }
+                onComplete()
+            }
+        }
+    }
+
+    fun createDiagnosticsReport(context: Context): String {
+        RecentDiagnostics.info("User requested diagnostics export from Unified Home")
+        val backendReport = runCatching {
+            TakeoverSessionHolder.session.value?.getDiagnosticsReport()
+                ?: "No active IRecentsSession Binder is available."
+        }.getOrElse { t ->
+            "Binder diagnostics request failed: ${t.javaClass.name}: ${t.message}"
+        }
+        return RecentDiagnostics.buildReport(context, backendReport)
+    }
+
+    private fun ensureSessionObserver() {
+        if (sessionObserverJob != null) return
+        sessionObserverJob = viewModelScope.launch {
+            TakeoverSessionHolder.session.collectLatest { session ->
+                _uiState.update { it.copy(hasSession = session != null) }
+                if (session != null && session.asBinder().isBinderAlive) {
+                    scheduleBoundsPush()
+                    withContext(Dispatchers.IO) {
+                        val tasks = runCatching { session.refreshRecentTasks() }.getOrNull().orEmpty()
+                        applyTasks(tasks, session)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun scheduleBoundsPush() {
+        boundsPushJob?.cancel()
+        boundsPushJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(80L)
+            val activeSession = TakeoverSessionHolder.session.value ?: return@launch
+            if (!activeSession.asBinder().isBinderAlive) return@launch
+            val bundle = Bundle().apply {
+                iconBoundsMap.forEach { (pkg, rect) -> putParcelable(pkg, Rect(rect)) }
+            }
+            runCatching {
+                activeSession.updateHomeLayoutBounds(bundle, firstRecentsCardBounds)
+            }
+        }
+    }
+
+    private fun loadInstalledApps(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val pm = context.packageManager
+            val queryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = pm.queryIntentActivities(queryIntent, 0)
+
+            val entries = ArrayList<LaunchableAppEntry>(resolved.size)
+            val seenPackages = HashSet<String>()
+            for (info in resolved) {
+                val act = info.activityInfo ?: continue
+                val pkg = act.packageName ?: continue
+                if (!seenPackages.add(pkg)) continue
+                val label = runCatching { info.loadLabel(pm).toString() }.getOrDefault(pkg)
+                entries.add(
+                    LaunchableAppEntry(
+                        packageName = pkg,
+                        activityName = act.name.orEmpty(),
+                        label = label,
+                    ),
+                )
+            }
+
+            val plan = LauncherPageAllocator.allocate(
+                allApps = entries,
+                requestedHomePageIndex = _uiState.value.homePageIndex,
+            )
+            _uiState.update { current ->
+                current.copy(
+                    dockApps = plan.dockApps,
+                    workspacePages = plan.pages,
+                    allApps = entries.sortedBy { it.label.lowercase() },
+                    homePageIndex = plan.homePageIndex,
+                )
+            }
+
+            val icons = HashMap<String, ImageBitmap?>(entries.size)
+            for (entry in entries) {
+                icons[entry.packageName] = loadIconBitmap(pm, entry.packageName)
+            }
+            _uiState.update { current ->
+                current.copy(appIcons = current.appIcons + icons)
+            }
+        }
+    }
+
+    private fun applyTasks(tasks: List<RecentTaskItem>, activeSession: IRecentsSession?) {
+        _uiState.update { current ->
+            current.copy(
+                tasks = tasks,
+                hasSession = activeSession != null,
+                isClearingAll = false,
+            )
+        }
+        snapshotJob?.cancel()
+        if (tasks.isEmpty() || activeSession == null) return
+
+        snapshotJob = viewModelScope.launch(Dispatchers.IO) {
+            val pmIcons = HashMap<String, ImageBitmap?>()
+            for (task in tasks) {
+                if (_uiState.value.appIcons[task.packageName] == null && !pmIcons.containsKey(task.packageName)) {
+                    // ViewModel has no direct context here unless passed; rely on already-loaded launcher icons
+                    // or keep null placeholder cleanly.
+                }
+                val bmp = fetchTaskThumbnail(activeSession, task.taskId)
+                _uiState.update { current ->
+                    current.copy(thumbnails = current.thumbnails + (task.taskId to bmp))
+                }
+            }
+        }
+    }
+
+    private fun fetchTaskThumbnail(session: IRecentsSession, taskId: Int): ImageBitmap? {
+        return try {
+            val bytes = runCatching { session.getTaskSnapshotBytes(taskId) }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            } else {
+                val buffer = session.getTaskSnapshotBuffer(taskId) ?: return null
+                var hwBitmap: Bitmap? = null
+                try {
+                    hwBitmap = Bitmap.wrapHardwareBuffer(buffer, null)
+                    hwBitmap?.copy(Bitmap.Config.ARGB_8888, false)?.asImageBitmap()
+                } finally {
+                    runCatching { hwBitmap?.recycle() }
+                    buffer.close()
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun loadIconBitmap(pm: PackageManager, packageName: String): ImageBitmap? =
+        runCatching {
+            pm.getApplicationIcon(packageName).toBitmap(width = 128, height = 128).asImageBitmap()
+        }.getOrNull()
+
+    private fun extractTasksFromIntent(intent: Intent): List<RecentTaskItem>? {
+        val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra(
+                RecentTasksController.EXTRA_TASKS,
+                RecentTaskItem::class.java,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayListExtra(RecentTasksController.EXTRA_TASKS)
+        }
+        return list?.takeIf { it.isNotEmpty() }
+    }
+}

@@ -180,6 +180,107 @@ class AppTransitionPolicyTest {
         assertEquals(0f, closeEnd.primaryAlpha, 0.01f)
     }
 
+    @Test
+    fun computeFrameWithAnchorBoundsMorphsCenterAndScaleFromIconToFullScreen() {
+        val full = AppTransitionPolicy.BoundsRect(0f, 0f, 1080f, 2400f)
+        val icon = AppTransitionPolicy.BoundsRect(100f, 1800f, 316f, 2016f)
+
+        val openStart = AppTransitionPolicy.computeFrame(
+            kind = AppTransitionPolicy.TransitionKind.OPEN_APP,
+            rawFraction = 0f,
+            maxRotationDegrees = 45f,
+            fullBounds = full,
+            anchorBounds = icon,
+        )
+        assertEquals(icon.centerX, openStart.primaryCenterX, 0.01f)
+        assertEquals(icon.centerY, openStart.primaryCenterY, 0.01f)
+        assertEquals(0.20f, openStart.primaryScale, 0.01f)
+        assertEquals(-45f, openStart.primaryRotationDeg, 0.01f)
+
+        val openEnd = AppTransitionPolicy.computeFrame(
+            kind = AppTransitionPolicy.TransitionKind.OPEN_APP,
+            rawFraction = 1f,
+            maxRotationDegrees = 45f,
+            fullBounds = full,
+            anchorBounds = icon,
+        )
+        assertEquals(full.centerX, openEnd.primaryCenterX, 0.01f)
+        assertEquals(full.centerY, openEnd.primaryCenterY, 0.01f)
+        assertEquals(1f, openEnd.primaryScale, 0.01f)
+        assertEquals(0f, openEnd.primaryRotationDeg, 0.01f)
+
+        val closeEnd = AppTransitionPolicy.computeFrame(
+            kind = AppTransitionPolicy.TransitionKind.CLOSE_APP,
+            rawFraction = 1f,
+            maxRotationDegrees = 60f,
+            fullBounds = full,
+            anchorBounds = icon,
+        )
+        assertEquals(icon.centerX, closeEnd.primaryCenterX, 0.01f)
+        assertEquals(icon.centerY, closeEnd.primaryCenterY, 0.01f)
+        assertEquals(60f, closeEnd.primaryRotationDeg, 0.01f)
+    }
+
+    @Test
+    fun computeScrubFrameScalesTiltsAndFollowsDragDelta() {
+        val full = AppTransitionPolicy.BoundsRect(0f, 0f, 1080f, 2400f)
+        val resting = AppTransitionPolicy.computeScrubFrame(
+            progress = 0f,
+            dragDxPx = 0f,
+            dragDyPx = 0f,
+            fullBounds = full,
+            maxRotationDegrees = 45f,
+        )
+        assertEquals(1f, resting.scale, 0.001f)
+        assertEquals(0f, resting.rotationDeg, 0.001f)
+        assertEquals(full.centerX, resting.centerX, 0.01f)
+        assertEquals(full.centerY, resting.centerY, 0.01f)
+
+        val dragged = AppTransitionPolicy.computeScrubFrame(
+            progress = 1f,
+            dragDxPx = 120f,
+            dragDyPx = -600f,
+            fullBounds = full,
+            maxRotationDegrees = 45f,
+        )
+        assertEquals(0.44f, dragged.scale, 0.01f)
+        assertTrue(dragged.rotationDeg > 0f)
+        assertTrue(dragged.centerX > full.centerX)
+        assertTrue(dragged.centerY < full.centerY)
+        assertEquals(76f, dragged.cornerRadiusPx, 0.01f)
+    }
+
+    @Test
+    fun shouldAttachRemoteTransitionAllowsTakeoverHomeAsHomeButSkipsStandardWindow() {
+        assertTrue(
+            AppTransitionPolicy.shouldAttachRemoteTransition(
+                transitionType = AppTransitionPolicy.TRANSIT_TO_FRONT,
+                hasDisplayChange = false,
+                isRecentsTransition = false,
+                isKeyguardTransition = false,
+                hasStartTask = true,
+                startTaskActivityType = AppTransitionPolicy.ACTIVITY_TYPE_HOME,
+                startTaskPackage = BuildConfig.APPLICATION_ID,
+                startTaskClass = "${BuildConfig.APPLICATION_ID}.ui.TakeoverHomeActivity",
+                participants = emptyList(),
+            ),
+        )
+
+        assertFalse(
+            AppTransitionPolicy.shouldAttachRemoteTransition(
+                transitionType = AppTransitionPolicy.TRANSIT_OPEN,
+                hasDisplayChange = false,
+                isRecentsTransition = false,
+                isKeyguardTransition = false,
+                hasStartTask = true,
+                startTaskActivityType = AppTransitionPolicy.ACTIVITY_TYPE_STANDARD,
+                startTaskPackage = BuildConfig.APPLICATION_ID,
+                startTaskClass = "${BuildConfig.APPLICATION_ID}.ui.TakeoverHomeActivity",
+                participants = emptyList(),
+            ),
+        )
+    }
+
     private fun change(
         index: Int,
         mode: Int,

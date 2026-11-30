@@ -60,6 +60,22 @@
             android:theme="@style/Theme.EdgeX.RecentsOverlay" />
 
         <activity
+            android:name=".ui.TakeoverHomeActivity"
+            android:clearTaskOnLaunch="true"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:theme="@style/Theme.EdgeX.HomeWallpaper"
+            android:windowSoftInputMode="adjustNothing">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".ui.GesturesActivity"
             android:exported="false"
             android:theme="@style/Theme.EdgeX" />
@@ -197,6 +213,10 @@
 
         <service
             android:name=".config.ShellExecutorService"
+            android:exported="true" />
+
+        <service
+            android:name=".config.TakeoverBridgeService"
             android:exported="true" />
 
         <service

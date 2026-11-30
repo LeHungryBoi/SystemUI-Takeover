@@ -78,6 +78,8 @@ internal object AppTransitionHook {
         val leash: SurfaceControl,
         val bounds: Rect,
         val baseLayer: Int,
+        val taskId: Int,
+        val packageName: String,
     )
 
     private class ActiveAnimation(
@@ -93,6 +95,11 @@ internal object AppTransitionHook {
 
     fun attachConfigProvider(provider: (String, String) -> String) {
         configProvider = provider
+    }
+
+    fun cancelAllActiveAnimations() {
+        val tokens = activeAnimations.keys().toList()
+        tokens.forEach { token -> cancelActiveAnimation(token) }
     }
 
     fun installHooks(classLoader: ClassLoader) {
@@ -409,6 +416,8 @@ internal object AppTransitionHook {
                 leash = leash,
                 bounds = effectiveBounds,
                 baseLayer = rawChanges.size - index,
+                taskId = taskInfo?.taskId ?: -1,
+                packageName = pkg,
             )
         }
 
@@ -425,6 +434,16 @@ internal object AppTransitionHook {
 
         val durationMs = AppTransitionPolicy.resolveDurationMs(configProvider)
         val maxAngle = AppTransitionPolicy.resolveRotationDegrees(configProvider)
+        val fullBounds = TransitionOriginRegistry.toBoundsRect(primary.bounds)
+        val anchorBounds = when (plan.kind) {
+            AppTransitionPolicy.TransitionKind.OPEN_APP,
+            AppTransitionPolicy.TransitionKind.SWITCH_APP ->
+                TransitionOriginRegistry.consumePendingOrigin(primary.packageName, primary.taskId)
+                    ?: TransitionOriginRegistry.getIconBounds(primary.packageName)
+            AppTransitionPolicy.TransitionKind.CLOSE_APP ->
+                TransitionOriginRegistry.getIconBounds(primary.packageName)
+            AppTransitionPolicy.TransitionKind.IGNORE -> null
+        }
 
         animHandler.post {
             runCatching {
@@ -436,7 +455,13 @@ internal object AppTransitionHook {
                     wallpaperLeashes.forEach { wp ->
                         if (wp.isValid) initialTx.setVisibility(wp, true)
                     }
-                    val initialFrame = AppTransitionPolicy.computeFrame(plan.kind, 0f, maxAngle)
+                    val initialFrame = AppTransitionPolicy.computeFrame(
+                        kind = plan.kind,
+                        rawFraction = 0f,
+                        maxRotationDegrees = maxAngle,
+                        fullBounds = fullBounds,
+                        anchorBounds = anchorBounds,
+                    )
                     applyFrameToTransaction(
                         tx = initialTx,
                         plan = plan,
@@ -476,7 +501,13 @@ internal object AppTransitionHook {
 
                         val elapsedNs = (frameTimeNanos - startTimeNs).coerceAtLeast(0L)
                         val fraction = (elapsedNs.toFloat() / durationNs.toFloat()).coerceIn(0f, 1f)
-                        val frame = AppTransitionPolicy.computeFrame(plan.kind, fraction, maxAngle)
+                        val frame = AppTransitionPolicy.computeFrame(
+                            kind = plan.kind,
+                            rawFraction = fraction,
+                            maxRotationDegrees = maxAngle,
+                            fullBounds = fullBounds,
+                            anchorBounds = anchorBounds,
+                        )
 
                         val frameTx = SurfaceControl.Transaction()
                         try {
@@ -554,6 +585,8 @@ internal object AppTransitionHook {
                 rotationDeg = frame.primaryRotationDeg,
                 alpha = frame.primaryAlpha,
                 cornerRadiusPx = frame.primaryCornerRadiusPx,
+                overrideCenterX = frame.primaryCenterX,
+                overrideCenterY = frame.primaryCenterY,
                 matrix = matrix,
                 float9 = float9,
                 reflection = reflection,
@@ -569,6 +602,8 @@ internal object AppTransitionHook {
         rotationDeg: Float,
         alpha: Float,
         cornerRadiusPx: Float,
+        overrideCenterX: Float = Float.NaN,
+        overrideCenterY: Float = Float.NaN,
         matrix: Matrix,
         float9: FloatArray,
         reflection: TransitionReflection,
@@ -579,13 +614,15 @@ internal object AppTransitionHook {
 
         val cx = w / 2f
         val cy = h / 2f
+        val targetCx = if (!overrideCenterX.isNaN()) overrideCenterX else bounds.left + cx
+        val targetCy = if (!overrideCenterY.isNaN()) overrideCenterY else bounds.top + cy
         matrix.reset()
         matrix.postTranslate(-cx, -cy)
         matrix.postScale(scale, scale)
         if (rotationDeg != 0f) {
             matrix.postRotate(rotationDeg)
         }
-        matrix.postTranslate(bounds.left + cx, bounds.top + cy)
+        matrix.postTranslate(targetCx, targetCy)
         matrix.getValues(float9)
 
         reflection.txSetMatrix?.invoke(

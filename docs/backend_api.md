@@ -11,9 +11,10 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 | `zone_enabled_bottom` | `"true"` (seeded once by `TakeoverBootstrap`) | Enables the full-edge `bottom` touch zone |
 | `bottom_swipe_up` | `"dummy_takeover"` (seeded once) | Action code triggered by swiping up on `bottom` zone |
 | `bottom_swipe_up_label` | Localized `@string/action_dummy_takeover` | UI-only display label (excluded from hook snapshot) |
-| `app_transition_scale_rotate_enabled` | `"true"` by default | Enables `AppTransitionHook` (`TransitionController.requestStartTransition` `IRemoteTransition` override) |
+| `app_transition_scale_rotate_enabled` | `"true"` by default | Enables `AppTransitionHook` and unified interactive scrub transitions |
 | `app_transition_rotation_degrees` | `"45"` (`0`–`720`) | Peak rotation angle (degrees) for App Open (`-angle -> 0`) and App Close (`0 -> +angle`) |
 | `app_transition_duration_ms` | `"380"` (`120`–`1200`) | Duration in ms for `Choreographer`-driven `SurfaceControl.Transaction` scale+rotate animation |
+| `launcher_home_page_index` | `"1"` (0-indexed; Page 2 default) | Default home page scrolled to by `TakeoverHomeActivity` and Home actions |
 
 ## Action Identifier: `dummy_takeover`
 
@@ -24,21 +25,32 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
   - Hook process (`GestureActionDispatcher`): launches `ComponentName(BuildConfig.APPLICATION_ID, "com.wide.takeover.ui.DummyTakeoverActivity")` with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_SINGLE_TOP | FLAG_ACTIVITY_CLEAR_TOP`.
   - App process (`AppActionExecutor`): launches `DummyTakeoverActivity` directly with `500L` ms step settle duration for multi-action previews.
 
-## Action Identifier: `custom_recents`
+## Unified Launcher & Recents (`custom_recents` / `TakeoverHomeActivity`)
 
-- **Constant**: `AppConfig.CUSTOM_RECENTS_ACTION = "custom_recents"`
+- **Action Constant**: `AppConfig.CUSTOM_RECENTS_ACTION = "custom_recents"`
 - **Visibility (`ActionVisibilityPolicy`)**: Visible in all picker scopes (`GESTURE`, `KEY`, `PIE_SLOT`, `CUSTOM_PANEL_SLOT`, `SIDE_BAR_SLOT`, `MULTI_ACTION_EDITOR`, condition branches, and sub-gestures).
 - **Lockscreen Policy (`LockscreenActionPolicy`)**: `requiresUnlock("custom_recents") == true` (queued until unlock when keyguard is locked).
-- **Execution & IPC (`IRecentsSession`)**:
-  - Hook process (`TaskSnapshotCaptureHook` + `RecentTasksController` + `TaskSnapshotBridge` + `SnapshotImageCodec`): intercepts `TaskSnapshotController`/`AbsAppSnapshotController`/`TaskSnapshotCache`/`SnapshotCache` and `ITaskSnapshotListener` at capture time into `TaskSnapshotCacheStore` (bounded LRU, preserving full-res previews before Android 17's 5000 ms low-res eviction). When `custom_recents` triggers, `RecentTasksController` queries `IActivityTaskManager`/`ActivityManager` tasks, filters out home launchers and Takeover switcher activities via `RecentTaskFilter`, pre-captures the current foreground task via `TaskSnapshotBridge` (Android 17 `TaskSnapshotManager`/`ITaskSnapshotManager`, legacy `IActivityTaskManager`, or `WindowManagerService.mTaskSnapshotController`/`mSnapshotController`), encodes `HardwareBuffer` + `ColorSpace` to `ARGB_8888` `WEBP_LOSSY` bytes via `SnapshotImageCodec`, and launches `com.wide.takeover.ui.CustomRecentsActivity` with `ArrayList<RecentTaskItem>` (`extra_recent_tasks`) and an `IRecentsSession` Binder (`extra_recents_session_bundle`).
-  - `IRecentsSession` AIDL contract (UID-verified to `com.wide.takeover`):
+- **Unified Destination (`TakeoverHomeActivity`)**:
+  - Single-task HOME launcher (`android.intent.category.HOME`) & Recents host using `extra_home_mode` (`MODE_LAUNCHER = 0`, `MODE_RECENTS = 1`).
+  - Defaults to `RecentsViewMode.GRID` (2-column Grid Recents with Deck toggle) and Workspace Page 2 (`launcher_home_page_index = 1`) with live search, bottom dock, and page pinning.
+  - Reports icon `Rect`s and Card #0 `Rect` via `IRecentsSession.updateHomeLayoutBounds` so `AppTransitionHook` (`TransitionOriginRegistry`) and `UnifiedGestureTransitionController` morph windows continuously to/from real UI bounds.
+- **Interactive Scrub & AIDL Contracts**:
+  - `ITakeoverBridge` (`TakeoverBridgeService`, verified `SYSTEM_UID`/`"android"` caller):
+    - `attachRecentsSession(sessionBinder: IBinder)`: pushes persistent `IRecentsSession` into `TakeoverSessionHolder` (which auto-registers `IHomeTransitionCallback`).
+  - `IHomeTransitionCallback` (`oneway`):
+    - `onScrubStart(targetMode: Int)`, `onScrubProgress(progress: Float, dragDxPx: Float, dragDyPx: Float)`, `onScrubSettle(outcome: Int)` (`OUTCOME_CANCEL_TO_APP = 0`, `OUTCOME_SETTLE_TO_RECENTS = 1`, `OUTCOME_SETTLE_TO_LAUNCHER = 2`).
+  - `IRecentsSession` (UID/package-verified to `com.wide.takeover`):
     - `getTaskSnapshotBytes(taskId: Int): ByteArray?`: primary thumbnail endpoint returning pre-captured, capture-hook-cached, or on-demand `ARGB_8888` `WEBP_LOSSY` image bytes.
     - `getTaskSnapshotBuffer(taskId: Int): HardwareBuffer?`: legacy/fallback endpoint returning raw `HardwareBuffer` when byte encoding is bypassed.
-    - `switchToTask(taskId: Int): Boolean`: restores the actual task through `IActivityTaskManager.startActivityFromRecents(taskId, Bundle())`; non-negative ActivityManager start results are treated as success. If that method is unavailable or fails, `moveTaskToFront` is used only as a fallback and success is verified against the top running task.
+    - `switchToTask(taskId: Int): Boolean` & `switchToTaskWithBounds(taskId: Int, sourceBounds: Rect?): Boolean`: restores the task through `IActivityTaskManager.startActivityFromRecents(taskId, Bundle())` (with verified `moveTaskToFront` fallback) and records origin bounds in `TransitionOriginRegistry`.
+    - `launchAppWithBounds(packageName: String?, sourceBounds: Rect?): Boolean`: launches/unfreezes the target app via `FreezerAppLauncher` after recording icon bounds in `TransitionOriginRegistry`.
+    - `updateHomeLayoutBounds(iconBoundsBundle: Bundle?, firstRecentsCardBounds: Rect?)`: syncs Launcher icon bounds and Card #0 bounds into `TransitionOriginRegistry`.
+    - `registerHomeCallback(callback: IBinder?)`: attaches `IHomeTransitionCallback` in `UnifiedGestureTransitionController`.
+    - `refreshRecentTasks(): List<RecentTaskItem>`: queries filtered recent tasks and pre-captures the top foreground snapshot.
     - `removeTask(taskId: Int): Boolean`
     - `clearAllTasks(): Int`
-    - `getDiagnosticsReport(): String`: returns the bounded in-memory `system_server` Recent backend log (including `CaptureHook` installation and method discovery telemetry) to the verified app caller.
-  - App process (`CustomRecentsViewModel`): collects Binder, Snapshot, byte-decode/`HardwareBuffer`, Bitmap, and task-switch events. The Recent UI export action merges this with the backend report and writes a text file through Android's Storage Access Framework only after the user chooses a destination.
+    - `getDiagnosticsReport(): String`: returns the bounded in-memory `system_server` Recent backend log (including `CaptureHook` telemetry) to the verified app caller.
+  - App process (`TakeoverHomeViewModel` / `CustomRecentsViewModel`): merges app and backend diagnostics into a SAF-exported text report (`Takeover-Recent-Diagnostics-*.txt`).
   - App process (`AppActionExecutor`): dispatches `HookConfigSnapshot.ACTION_EXECUTE_ACTION` (`"custom_recents"`) to `system_server` (with direct `CustomRecentsActivity` launch fallback) and `500L` ms step settle duration.
 
 ### Android 17 (API 37) `TaskSnapshot` Compatibility & Invariants
@@ -51,5 +63,5 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 
 - Snapshot file (`HookConfigSnapshot`): `/data/system/takeover/hook_config.properties` (fallback `/data/user_de/0/com.wide.takeover/files/hook_config.properties`).
 - Clipboard history (`HookClipboardHistoryStore`): `/data/system/takeover/clipboard_history.properties`.
-- Broadcast actions (`HookConfigSnapshot`): prefixed with `com.wide.takeover` (`BuildConfig.APPLICATION_ID`).
+- Broadcast actions (`HookConfigSnapshot`): prefixed with `com.wide.takeover` (`BuildConfig.APPLICATION_ID`), including `ACTION_REQUEST_HOME_SESSION` (`com.wide.takeover.ACTION_REQUEST_HOME_SESSION`).
 - Background services/receivers: `com.wide.takeover.ACTION_BACKGROUND_UPDATE_CHECK`, `com.wide.takeover.ACTION_SKIP_UPDATE_VERSION`, `com.wide.takeover.ACTION_DISABLE_GAME_MODE`, `com.wide.takeover.ACTION_TURN_OFF_FLASHLIGHT`.

@@ -711,4 +711,14 @@
     <string name="app_transition_duration_label">动画时长</string>
     <string name="app_transition_angle_value">%d°</string>
     <string name="app_transition_duration_value">%d ms</string>
+
+    <!-- 统一桌面与自定义主页 -->
+    <string name="launcher_page_indicator">第 %1$d / %2$d 页</string>
+    <string name="launcher_home_badge">主页</string>
+    <string name="launcher_set_home_page">设为主页</string>
+    <string name="launcher_home_page_updated">已将第 %d 页设为主页</string>
+    <string name="launcher_open_recents">最近任务</string>
+    <string name="launcher_open_settings">Takeover 设置</string>
+    <string name="launcher_return_home">返回主页</string>
+    <string name="launcher_page_empty">空白页面 — 左右滑动翻页，或点击设为主页</string>
 </resources>

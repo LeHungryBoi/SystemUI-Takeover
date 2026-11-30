@@ -32,7 +32,7 @@ data class CustomRecentsUiState(
     val tasks: List<RecentTaskItem> = emptyList(),
     val thumbnails: Map<Int, ImageBitmap?> = emptyMap(),
     val icons: Map<String, ImageBitmap?> = emptyMap(),
-    val viewMode: RecentsViewMode = RecentsViewMode.DECK,
+    val viewMode: RecentsViewMode = RecentsViewMode.GRID,
     val isClearingAll: Boolean = false,
     val hasSession: Boolean = false,
 )

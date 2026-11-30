@@ -1,0 +1,630 @@
+package com.wide.takeover.ui.compose.screens
+
+import android.graphics.Rect
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wide.takeover.R
+import com.wide.takeover.ui.LaunchableAppEntry
+import com.wide.takeover.ui.TakeoverHomeUiState
+import com.wide.takeover.ui.compose.components.EdgeXIcons
+import com.wide.takeover.ui.compose.theme.LocalEdgeXColors
+import kotlin.math.roundToInt
+
+private val LauncherPillBg = Color(0xA6131822)
+private val LauncherPillBorder = Color(0x2EFFFFFF)
+
+@Composable
+fun LauncherWorkspace(
+    state: TakeoverHomeUiState,
+    pagerState: PagerState,
+    onLaunchApp: (LaunchableAppEntry, Rect?) -> Unit,
+    onSetHomePage: (Int) -> Unit,
+    onUpdateSearchQuery: (String) -> Unit,
+    onOpenRecents: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onReportIconBounds: (String, Rect) -> Unit,
+    onScrubRecentsDelta: (Float) -> Unit,
+    onScrubRecentsRelease: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalEdgeXColors.current
+    val pageCount = state.workspacePages.size.coerceAtLeast(1)
+    val isOnHomePage = pagerState.currentPage == state.homePageIndex
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onVerticalDrag = { change, dragAmount ->
+                        if (dragAmount < 0f) {
+                            change.consume()
+                            onScrubRecentsDelta(dragAmount)
+                        }
+                    },
+                    onDragEnd = { onScrubRecentsRelease() },
+                    onDragCancel = { onScrubRecentsRelease() },
+                )
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LauncherTopBar(
+            searchQuery = state.searchQuery,
+            currentPage = pagerState.currentPage,
+            pageCount = pageCount,
+            isHomePage = isOnHomePage,
+            onSearchChange = onUpdateSearchQuery,
+            onPinHomePage = { onSetHomePage(pagerState.currentPage) },
+            onOpenSettings = onOpenSettings,
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (state.searchQuery.isNotBlank()) {
+                val filtered = remember(state.allApps, state.searchQuery) {
+                    val q = state.searchQuery.trim().lowercase()
+                    state.allApps.filter {
+                        it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.compose_no_matching_apps),
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 560.dp),
+                    ) {
+                        items(filtered, key = { it.packageName }) { entry ->
+                            LauncherAppTile(
+                                entry = entry,
+                                icon = state.appIcons[entry.packageName],
+                                showLabel = true,
+                                reportBounds = true,
+                                onReportBounds = onReportIconBounds,
+                                onClick = { rect -> onLaunchApp(entry, rect) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier.fillMaxSize(),
+                ) { pageIndex ->
+                    val pageApps = state.workspacePages.getOrElse(pageIndex) { emptyList() }
+                    val isVisiblePage = pageIndex == pagerState.currentPage
+                    if (pageApps.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.launcher_page_indicator, pageIndex + 1, pageCount),
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = stringResource(R.string.launcher_page_empty),
+                                    color = Color.White.copy(alpha = 0.74f),
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                                if (pageIndex != state.homePageIndex) {
+                                    Button(
+                                        onClick = { onSetHomePage(pageIndex) },
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = colors.accent,
+                                            contentColor = colors.onAccent,
+                                        ),
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.launcher_set_home_page),
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(4),
+                            userScrollEnabled = false,
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 560.dp),
+                        ) {
+                            items(pageApps, key = { it.packageName }) { entry ->
+                                LauncherAppTile(
+                                    entry = entry,
+                                    icon = state.appIcons[entry.packageName],
+                                    showLabel = true,
+                                    reportBounds = isVisiblePage,
+                                    onReportBounds = onReportIconBounds,
+                                    onClick = { rect -> onLaunchApp(entry, rect) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.searchQuery.isBlank() && pageCount > 1) {
+            PageIndicatorRow(
+                currentPage = pagerState.currentPage,
+                homePageIndex = state.homePageIndex,
+                pageCount = pageCount,
+            )
+        }
+
+        LauncherBottomDock(
+            dockApps = state.dockApps,
+            appIcons = state.appIcons,
+            onLaunchApp = onLaunchApp,
+            onOpenRecents = onOpenRecents,
+            onReportIconBounds = onReportIconBounds,
+        )
+    }
+}
+
+@Composable
+private fun LauncherTopBar(
+    searchQuery: String,
+    currentPage: Int,
+    pageCount: Int,
+    isHomePage: Boolean,
+    onSearchChange: (String) -> Unit,
+    onPinHomePage: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val colors = LocalEdgeXColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = LauncherPillBg,
+            border = BorderStroke(1.dp, LauncherPillBorder),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Icon(
+                    painter = painterResource(EdgeXIcons.Search),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(18.dp),
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.hint_search_apps),
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        cursorBrush = SolidColor(colors.accent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("launcher_search_input"),
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { onSearchChange("") }
+                            .testTag("launcher_search_clear"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(EdgeXIcons.Abort),
+                            contentDescription = stringResource(R.string.compose_back),
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            onClick = onPinHomePage,
+            shape = CircleShape,
+            color = if (isHomePage) colors.accent.copy(alpha = 0.28f) else LauncherPillBg,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isHomePage) colors.accent else LauncherPillBorder,
+            ),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("launcher_pin_home_button"),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Icon(
+                    painter = painterResource(EdgeXIcons.Home),
+                    contentDescription = null,
+                    tint = if (isHomePage) colors.accent else Color.White.copy(alpha = 0.86f),
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (isHomePage) {
+                        "${currentPage + 1}/$pageCount · ${stringResource(R.string.launcher_home_badge)}"
+                    } else {
+                        "${currentPage + 1}/$pageCount · ${stringResource(R.string.launcher_set_home_page)}"
+                    },
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Surface(
+            onClick = onOpenSettings,
+            shape = CircleShape,
+            color = LauncherPillBg,
+            border = BorderStroke(1.dp, LauncherPillBorder),
+            modifier = Modifier
+                .size(48.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("launcher_settings_button"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(EdgeXIcons.Settings),
+                    contentDescription = stringResource(R.string.launcher_open_settings),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageIndicatorRow(
+    currentPage: Int,
+    homePageIndex: Int,
+    pageCount: Int,
+) {
+    val colors = LocalEdgeXColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(vertical = 8.dp),
+    ) {
+        for (idx in 0 until pageCount) {
+            val active = idx == currentPage
+            val isHome = idx == homePageIndex
+            val width by animateDpAsState(
+                targetValue = if (active) 22.dp else 8.dp,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                label = "page_dot_width",
+            )
+            Box(
+                modifier = Modifier
+                    .height(8.dp)
+                    .width(width)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            active -> colors.accent
+                            isHome -> colors.accent.copy(alpha = 0.55f)
+                            else -> Color.White.copy(alpha = 0.36f)
+                        },
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LauncherBottomDock(
+    dockApps: List<LaunchableAppEntry>,
+    appIcons: Map<String, ImageBitmap?>,
+    onLaunchApp: (LaunchableAppEntry, Rect?) -> Unit,
+    onOpenRecents: () -> Unit,
+    onReportIconBounds: (String, Rect) -> Unit,
+) {
+    val colors = LocalEdgeXColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(30.dp),
+            color = LauncherPillBg,
+            border = BorderStroke(1.dp, LauncherPillBorder),
+            modifier = Modifier.widthIn(max = 520.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                dockApps.forEach { entry ->
+                    LauncherAppTile(
+                        entry = entry,
+                        icon = appIcons[entry.packageName],
+                        showLabel = false,
+                        iconSize = 46.dp,
+                        reportBounds = true,
+                        onReportBounds = onReportIconBounds,
+                        onClick = { rect -> onLaunchApp(entry, rect) },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+
+                if (dockApps.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(28.dp)
+                            .background(LauncherPillBorder),
+                    )
+                }
+
+                Surface(
+                    onClick = onOpenRecents,
+                    shape = CircleShape,
+                    color = colors.accent.copy(alpha = 0.24f),
+                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("launcher_open_recents_button"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(EdgeXIcons.CustomRecents),
+                            contentDescription = stringResource(R.string.launcher_open_recents),
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.launcher_open_recents),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherAppTile(
+    entry: LaunchableAppEntry,
+    icon: ImageBitmap?,
+    showLabel: Boolean,
+    reportBounds: Boolean,
+    onReportBounds: (String, Rect) -> Unit,
+    onClick: (Rect?) -> Unit,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 54.dp,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "icon_press_scale",
+    )
+    var measuredRect by remember(entry.packageName) { mutableStateOf<Rect?>(null) }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { onClick(measuredRect) },
+            )
+            .padding(vertical = 4.dp, horizontal = 2.dp)
+            .testTag("launcher_app_${entry.packageName}"),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(iconSize)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .onGloballyPositioned { coords ->
+                    val rect = coords.toWindowRectOrNull() ?: return@onGloballyPositioned
+                    measuredRect = rect
+                    if (reportBounds) {
+                        onReportBounds(entry.packageName, rect)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (icon != null) {
+                Image(
+                    bitmap = icon,
+                    contentDescription = entry.label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(iconSize)
+                        .clip(RoundedCornerShape(iconSize * 0.28f)),
+                )
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(iconSize * 0.28f),
+                    color = LauncherPillBg,
+                    border = BorderStroke(1.dp, LauncherPillBorder),
+                    modifier = Modifier.size(iconSize),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(EdgeXIcons.Apps),
+                            contentDescription = entry.label,
+                            tint = Color.White,
+                            modifier = Modifier.size(iconSize * 0.52f),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showLabel) {
+            Text(
+                text = entry.label,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+internal fun LayoutCoordinates.toWindowRectOrNull(): Rect? {
+    if (!isAttached) return null
+    val box = boundsInWindow()
+    val r = Rect(
+        box.left.roundToInt(),
+        box.top.roundToInt(),
+        box.right.roundToInt(),
+        box.bottom.roundToInt(),
+    )
+    return if (r.width() > 2 && r.height() > 2) r else null
+}

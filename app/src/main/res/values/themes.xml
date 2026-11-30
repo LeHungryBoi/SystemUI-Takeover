@@ -23,4 +23,13 @@
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowShowWallpaper">false</item>
     </style>
+
+    <style name="Theme.EdgeX.HomeWallpaper" parent="Theme.EdgeX">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

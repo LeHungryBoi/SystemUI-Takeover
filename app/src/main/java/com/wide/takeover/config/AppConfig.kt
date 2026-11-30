@@ -54,6 +54,8 @@ object AppConfig {
     const val APP_TRANSITION_DURATION_MS = "app_transition_duration_ms"
     const val APP_TRANSITION_ROTATION_DEFAULT = 45f
     const val APP_TRANSITION_DURATION_DEFAULT_MS = 380L
+    const val LAUNCHER_HOME_PAGE_INDEX = "launcher_home_page_index"
+    const val LAUNCHER_HOME_PAGE_DEFAULT = 1
 
     const val HAPTIC_FEEDBACK_TYPE_CLICK = "click"
     const val HAPTIC_FEEDBACK_TYPE_TICK = "tick"

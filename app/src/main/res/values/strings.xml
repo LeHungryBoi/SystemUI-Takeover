@@ -712,4 +712,14 @@
     <string name="app_transition_duration_label">Duration</string>
     <string name="app_transition_angle_value">%d°</string>
     <string name="app_transition_duration_value">%d ms</string>
+
+    <!-- Unified Launcher & Home Page -->
+    <string name="launcher_page_indicator">Page %1$d / %2$d</string>
+    <string name="launcher_home_badge">Home</string>
+    <string name="launcher_set_home_page">Set as Home</string>
+    <string name="launcher_home_page_updated">Home set to Page %d</string>
+    <string name="launcher_open_recents">Recents</string>
+    <string name="launcher_open_settings">Takeover Settings</string>
+    <string name="launcher_return_home">Home</string>
+    <string name="launcher_page_empty">Empty page — swipe left or right, or tap Set as Home</string>
 </resources>

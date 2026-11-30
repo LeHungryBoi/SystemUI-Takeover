@@ -266,6 +266,39 @@ object GestureManager {
                     val calc = GestureZoneGeometryCalculator { key, def -> configRepository.get(key, def) }
                     return calc.getSplits(edge)
                 }
+
+                override fun isInteractiveTransitionAction(zone: String, gestureType: String, action: String): Boolean {
+                    if (!zone.startsWith("bottom") || gestureType != "swipe_up") return false
+                    if (action != AppConfig.CUSTOM_RECENTS_ACTION && action != "home") return false
+                    val sysCtx = systemContext ?: return false
+                    if (isKeyguardLocked(sysCtx)) return false
+                    return AppTransitionPolicy.isEnabled { key, def -> configRepository.get(key, def) }
+                }
+
+                override fun onInteractiveTransitionStart(
+                    context: Context,
+                    zone: String,
+                    gestureType: String,
+                    action: String,
+                    touchX: Float,
+                    touchY: Float,
+                ) {
+                    UnifiedGestureTransitionController.startScrub(
+                        context = context,
+                        action = action,
+                        touchX = touchX,
+                        touchY = touchY,
+                        log = ::log,
+                    )
+                }
+
+                override fun onInteractiveTransitionMove(touchX: Float, touchY: Float) {
+                    UnifiedGestureTransitionController.updateScrub(touchX, touchY)
+                }
+
+                override fun onInteractiveTransitionEnd(touchX: Float, touchY: Float, canceled: Boolean) {
+                    UnifiedGestureTransitionController.endScrub(touchX, touchY, canceled)
+                }
             },
         )
     }
@@ -354,6 +387,7 @@ object GestureManager {
             systemContext = context
             configRepository.attachSystemContext(context)
             AppTransitionHook.attachConfigProvider { key, def -> configRepository.get(key, def) }
+            UnifiedGestureTransitionController.attachConfigProvider { key, def -> configRepository.get(key, def) }
             configRepository.reloadAsync()
             registerScreenStateReceiver(context)
             registerConfigChangeReceiver(context)
@@ -362,6 +396,7 @@ object GestureManager {
                 addWindowAnchor(context)
                 FlashlightManager.initialize(context, mainHandler())
                 configRepository.reloadAsync(::refreshDebugOverlay)
+                TakeoverHomeBridgeClient.bind(context, ::log)
             }
             actionDispatcher.bindShellService(context)
         }
@@ -406,6 +441,7 @@ object GestureManager {
                         configRepository.invalidate()
                         configRepository.reloadAsync()
                         actionDispatcher.onUserUnlocked(ctx)
+                        TakeoverHomeBridgeClient.bind(ctx, ::log)
                     }
                     Intent.ACTION_USER_PRESENT -> {
                         actionDispatcher.onUserUnlocked(ctx)
@@ -438,6 +474,7 @@ object GestureManager {
             addAction(HookConfigSnapshot.ACTION_CONFIG_CHANGED)
             addAction(HookConfigSnapshot.ACTION_EXECUTE_ACTION)
             addAction(HookConfigSnapshot.ACTION_HOOK_STATUS_REQUEST)
+            addAction(HookConfigSnapshot.ACTION_REQUEST_HOME_SESSION)
             addAction(HookConfigSnapshot.ACTION_EDGE_LIGHTING)
             addAction(HookConfigSnapshot.ACTION_EDGE_LIGHTING_DISMISS)
             addAction(HookConfigSnapshot.ACTION_SHOW_UPDATE_NOTIFICATION)
@@ -476,6 +513,9 @@ object GestureManager {
                     HookConfigSnapshot.ACTION_HOOK_STATUS_REQUEST -> {
                         ctx.sendBroadcast(ModuleActivationState.responseIntent(System.currentTimeMillis()))
                         PremiumPluginLoader.retryChallengeIfNeeded(ctx)
+                    }
+                    HookConfigSnapshot.ACTION_REQUEST_HOME_SESSION -> {
+                        RecentTasksController.pushPersistentHomeSession(ctx, ::log)
                     }
                     HookConfigSnapshot.ACTION_EDGE_LIGHTING -> {
                         if (configRepository.get(AppConfig.EDGE_LIGHTING_ENABLED) != "true") return

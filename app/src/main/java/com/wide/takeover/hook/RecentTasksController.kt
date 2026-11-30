@@ -4,10 +4,13 @@ import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.hardware.HardwareBuffer
 import android.os.Binder
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.UserHandle
 import com.wide.takeover.BuildConfig
 import com.wide.takeover.IRecentsSession
@@ -21,12 +24,21 @@ internal object RecentTasksController {
     const val EXTRA_TASKS = "extra_recent_tasks"
     const val EXTRA_SESSION_BUNDLE = "extra_recents_session_bundle"
     const val EXTRA_SESSION_BINDER = "extra_recents_session_binder"
+    const val EXTRA_HOME_MODE = "extra_home_mode"
+    const val MODE_LAUNCHER = UnifiedGestureTransitionController.MODE_LAUNCHER
+    const val MODE_RECENTS = UnifiedGestureTransitionController.MODE_RECENTS
+    private const val HOME_ACTIVITY_CLASS = "com.wide.takeover.ui.TakeoverHomeActivity"
     private const val MAX_TASKS = 20
 
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val preCapturedSnapshots = ConcurrentHashMap<Int, HardwareBuffer>()
     private val preCapturedEncodedSnapshots = ConcurrentHashMap<Int, EncodedSnapshot>()
 
     fun openCustomRecents(context: Context, log: (String) -> Unit) {
+        openUnifiedHome(context, MODE_RECENTS, log)
+    }
+
+    fun openUnifiedHome(context: Context, mode: Int, log: (String) -> Unit) {
         val diagnosticLog = RecentTasksDiagnostics.beginSession(context, log)
         try {
             val atm = resolveActivityTaskManagerService(diagnosticLog)
@@ -45,58 +57,103 @@ internal object RecentTasksController {
 
             TaskSnapshotBridge.resetSessionDiagnostics()
             clearPreCapturedSnapshots()
-            tasks.firstOrNull()?.let { topTask ->
-                if (atm != null) {
-                    val encoded = TaskSnapshotBridge.fetchEncodedSnapshot(
-                        atm = atm,
-                        taskId = topTask.taskId,
-                        userId = currentUserId(),
-                        forceCapture = true,
-                        log = diagnosticLog,
-                    )
-                    if (encoded != null) {
-                        preCapturedEncodedSnapshots[topTask.taskId] = encoded
-                        TaskSnapshotCacheStore.shared.put(
-                            taskId = topTask.taskId,
-                            encoded = encoded,
-                            source = "pre-capture",
-                        )
-                        diagnosticLog(
-                            "RecentTasks: pre-captured current task ${topTask.taskId} " +
-                                "(${encoded.width}x${encoded.height}, ${encoded.bytes.size}B)",
-                        )
-                    } else {
-                        diagnosticLog("RecentTasks: current task ${topTask.taskId} has no snapshot buffer")
-                    }
-                }
-            }
+            preCaptureTopTask(atm, tasks.firstOrNull(), diagnosticLog)
 
             val allowedUid = resolveAppUid(context, diagnosticLog)
             val session = createSession(context, atm, tasks.map { it.taskId }, allowedUid, diagnosticLog)
+            TakeoverHomeBridgeClient.pushSession(context, session.asBinder(), diagnosticLog)
 
-            val sessionBundle = Bundle().apply {
-                putBinder(EXTRA_SESSION_BINDER, session.asBinder())
-            }
-            val intent = Intent().apply {
-                component = ComponentName(
-                    BuildConfig.APPLICATION_ID,
-                    "com.wide.takeover.ui.CustomRecentsActivity",
-                )
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_NO_ANIMATION,
-                )
-                putParcelableArrayListExtra(EXTRA_TASKS, ArrayList(tasks))
-                putExtra(EXTRA_SESSION_BUNDLE, sessionBundle)
-            }
+            val intent = buildHomeIntent(mode = mode, tasks = tasks, sessionBinder = session.asBinder())
             context.startActivity(intent)
         } catch (t: Throwable) {
             diagnosticLog(
-                "openCustomRecents failed: ${t.javaClass.simpleName}: ${t.message}\n" +
+                "openUnifiedHome failed: ${t.javaClass.simpleName}: ${t.message}\n" +
                     t.stackTraceToString().take(8_000),
             )
+        }
+    }
+
+    fun createQuickInteractiveHomeIntent(context: Context, mode: Int, log: (String) -> Unit): Intent {
+        val atm = resolveActivityTaskManagerService(log)
+        val allowedUid = resolveAppUid(context, log)
+        val session = createSession(context, atm, emptyList(), allowedUid, log)
+        val binder = session.asBinder()
+        TakeoverHomeBridgeClient.pushSession(context, binder, log)
+        return buildHomeIntent(mode = mode, tasks = null, sessionBinder = binder)
+    }
+
+    fun preCaptureTopTaskAsync(context: Context, atm: Any?, log: (String) -> Unit) {
+        val diagnosticLog = RecentTasksDiagnostics.beginSession(context, log)
+        runCatching {
+            if (atm != null) {
+                TaskSnapshotCaptureHook.tryRegisterTaskSnapshotListener(atm)
+            }
+            val tasks = queryRecentTasks(context, atm, diagnosticLog)
+            TaskSnapshotBridge.resetSessionDiagnostics()
+            clearPreCapturedSnapshots()
+            preCaptureTopTask(atm, tasks.firstOrNull(), diagnosticLog)
+        }.onFailure { t ->
+            diagnosticLog("preCaptureTopTaskAsync failed: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    fun pushPersistentHomeSession(context: Context, log: (String) -> Unit) {
+        val atm = resolveActivityTaskManagerService(log)
+        if (atm != null) {
+            TaskSnapshotCaptureHook.tryRegisterTaskSnapshotListener(atm)
+        }
+        val allowedUid = resolveAppUid(context, log)
+        val session = createSession(context, atm, emptyList(), allowedUid, log)
+        TakeoverHomeBridgeClient.pushSession(context, session.asBinder(), log)
+    }
+
+    private fun preCaptureTopTask(atm: Any?, topTask: RecentTaskItem?, diagnosticLog: (String) -> Unit) {
+        if (topTask == null || atm == null) return
+        val encoded = TaskSnapshotBridge.fetchEncodedSnapshot(
+            atm = atm,
+            taskId = topTask.taskId,
+            userId = currentUserId(),
+            forceCapture = true,
+            log = diagnosticLog,
+        )
+        if (encoded != null) {
+            preCapturedEncodedSnapshots[topTask.taskId] = encoded
+            TaskSnapshotCacheStore.shared.put(
+                taskId = topTask.taskId,
+                encoded = encoded,
+                source = "pre-capture",
+            )
+            diagnosticLog(
+                "RecentTasks: pre-captured current task ${topTask.taskId} " +
+                    "(${encoded.width}x${encoded.height}, ${encoded.bytes.size}B)",
+            )
+        } else {
+            diagnosticLog("RecentTasks: current task ${topTask.taskId} has no snapshot buffer")
+        }
+    }
+
+    private fun buildHomeIntent(
+        mode: Int,
+        tasks: List<RecentTaskItem>?,
+        sessionBinder: IBinder,
+    ): Intent {
+        val sessionBundle = Bundle().apply {
+            putBinder(EXTRA_SESSION_BINDER, sessionBinder)
+        }
+        return Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            component = ComponentName(BuildConfig.APPLICATION_ID, HOME_ACTIVITY_CLASS)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION,
+            )
+            putExtra(EXTRA_HOME_MODE, mode)
+            if (tasks != null) {
+                putParcelableArrayListExtra(EXTRA_TASKS, ArrayList(tasks))
+            }
+            putExtra(EXTRA_SESSION_BUNDLE, sessionBundle)
         }
     }
 
@@ -272,6 +329,65 @@ internal object RecentTasksController {
             RecentTasksDiagnostics.record("Diagnostics report requested by app UID=${Binder.getCallingUid()}")
             return RecentTasksDiagnostics.dump()
         }
+
+        override fun switchToTaskWithBounds(taskId: Int, sourceBounds: Rect?): Boolean {
+            if (!isAllowedCaller(context, allowedUid, "switchToTaskWithBounds", log)) return false
+            TransitionOriginRegistry.recordPendingTaskSwitch(taskId, sourceBounds)
+            return switchToTask(taskId)
+        }
+
+        override fun launchAppWithBounds(packageName: String?, sourceBounds: Rect?): Boolean {
+            if (!isAllowedCaller(context, allowedUid, "launchAppWithBounds", log)) return false
+            val pkg = packageName?.trim().orEmpty()
+            if (pkg.isBlank()) return false
+            TransitionOriginRegistry.recordPendingLaunch(pkg, sourceBounds)
+            val token = Binder.clearCallingIdentity()
+            return try {
+                mainHandler.post {
+                    FreezerAppLauncher.launchOrUnfreeze(
+                        context = context,
+                        packageName = pkg,
+                        handler = mainHandler,
+                        log = log,
+                    )
+                }
+                true
+            } catch (t: Throwable) {
+                log("launchAppWithBounds($pkg) failed: ${t.javaClass.simpleName}: ${t.message}")
+                false
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+        }
+
+        override fun updateHomeLayoutBounds(iconBoundsBundle: Bundle?, firstRecentsCardBounds: Rect?) {
+            if (!isAllowedCaller(context, allowedUid, "updateHomeLayoutBounds", log)) return
+            TransitionOriginRegistry.updateLayoutBounds(iconBoundsBundle, firstRecentsCardBounds)
+        }
+
+        override fun registerHomeCallback(callback: IBinder?) {
+            if (!isAllowedCaller(context, allowedUid, "registerHomeCallback", log)) return
+            UnifiedGestureTransitionController.setHomeCallback(callback)
+        }
+
+        override fun refreshRecentTasks(): List<RecentTaskItem> {
+            if (!isAllowedCaller(context, allowedUid, "refreshRecentTasks", log)) return emptyList()
+            val token = Binder.clearCallingIdentity()
+            return try {
+                val tasks = queryRecentTasks(context, atm, log)
+                tasks.firstOrNull()?.let { top ->
+                    if (TaskSnapshotCacheStore.shared.get(top.taskId) == null) {
+                        preCaptureTopTask(atm, top, log)
+                    }
+                }
+                tasks
+            } catch (t: Throwable) {
+                log("refreshRecentTasks failed: ${t.javaClass.simpleName}: ${t.message}")
+                emptyList()
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+        }
     }
 
     private fun isAllowedCaller(
@@ -438,7 +554,7 @@ internal object RecentTasksController {
         null
     }
 
-    private fun resolveActivityTaskManagerService(log: (String) -> Unit): Any? {
+    fun resolveActivityTaskManagerService(log: (String) -> Unit): Any? {
         runCatching {
             val atmClass = XposedHelpers.findClass(
                 "android.app.ActivityTaskManager",
@@ -473,6 +589,7 @@ internal object RecentTasksController {
         return try {
             context.packageManager.queryIntentActivities(intent, 0)
                 .mapNotNull { it.activityInfo?.packageName }
+                .filter { it != BuildConfig.APPLICATION_ID }
                 .toSet()
         } catch (_: Throwable) {
             emptySet()

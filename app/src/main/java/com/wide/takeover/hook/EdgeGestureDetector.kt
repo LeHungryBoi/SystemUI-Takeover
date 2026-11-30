@@ -35,6 +35,17 @@ internal class EdgeGestureDetector(
         fun onFluidEffectUp() = Unit
         fun getZoneThicknessDp(zone: String): Int
         fun getEdgeSplits(edge: String): Pair<Int, Int>
+        fun isInteractiveTransitionAction(zone: String, gestureType: String, action: String): Boolean = false
+        fun onInteractiveTransitionStart(
+            context: Context,
+            zone: String,
+            gestureType: String,
+            action: String,
+            touchX: Float,
+            touchY: Float,
+        ) = Unit
+        fun onInteractiveTransitionMove(touchX: Float, touchY: Float) = Unit
+        fun onInteractiveTransitionEnd(touchX: Float, touchY: Float, canceled: Boolean) = Unit
     }
 
     private enum class Edge { LEFT, RIGHT, TOP, BOTTOM }
@@ -70,6 +81,7 @@ internal class EdgeGestureDetector(
         // Pie mode: finger holds to select, release to execute
         var pieMode: Boolean = false,
         var gesturePointerMode: Boolean = false,
+        var interactiveTransitionMode: Boolean = false,
     )
 
     private var activeSession: GestureSession? = null
@@ -80,7 +92,11 @@ internal class EdgeGestureDetector(
 
     fun handle(event: MotionEvent, context: Context): Boolean {
         activeSession?.let { session ->
-            if (!session.pieMode && !session.gesturePointerMode && nowMillis() - session.startedAtMs > GESTURE_TIMEOUT_MS) reset()
+            if (!session.pieMode &&
+                !session.gesturePointerMode &&
+                !session.interactiveTransitionMode &&
+                nowMillis() - session.startedAtMs > GESTURE_TIMEOUT_MS
+            ) reset()
         }
 
         return when (event.actionMasked) {
@@ -109,6 +125,9 @@ internal class EdgeGestureDetector(
         }
         if (previousSession?.gesturePointerMode == true) {
             callbacks.cancelGesturePointer()
+        }
+        if (previousSession?.interactiveTransitionMode == true) {
+            callbacks.onInteractiveTransitionEnd(previousSession.targetX, previousSession.targetY, canceled = true)
         }
 
         pendingLongPressRunnable?.let { handlerProvider().removeCallbacks(it) }
@@ -171,6 +190,11 @@ internal class EdgeGestureDetector(
             return session.handoff.consumeStream
         }
 
+        if (session.interactiveTransitionMode) {
+            callbacks.onInteractiveTransitionMove(event.rawX, event.rawY)
+            return session.handoff.consumeStream
+        }
+
         if (session.subGestureMode) {
             updateSubGestureAnchor(session, event.rawX, event.rawY, event.eventTime)
             return session.handoff.consumeStream
@@ -205,6 +229,19 @@ internal class EdgeGestureDetector(
                         cancelLongPressTimer()
                         session.gesturePointerMode = true
                         callbacks.startGesturePointer(context, event.rawX, event.rawY)
+                    }
+                    callbacks.isInteractiveTransitionAction(session.zone, gestureType, action) -> {
+                        handoff.cancel(session.handoff, context)
+                        cancelLongPressTimer()
+                        session.interactiveTransitionMode = true
+                        callbacks.onInteractiveTransitionStart(
+                            context,
+                            session.zone,
+                            gestureType,
+                            action,
+                            event.rawX,
+                            event.rawY,
+                        )
                     }
                     hasConfiguredAction(action) -> {
                         handoff.cancel(session.handoff, context)
@@ -248,6 +285,12 @@ internal class EdgeGestureDetector(
 
         if (session.gesturePointerMode) {
             callbacks.commitGesturePointer(context, event.rawX, event.rawY)
+            return finishSession()
+        }
+
+        if (session.interactiveTransitionMode) {
+            session.interactiveTransitionMode = false
+            callbacks.onInteractiveTransitionEnd(event.rawX, event.rawY, canceled = false)
             return finishSession()
         }
 
@@ -315,6 +358,12 @@ internal class EdgeGestureDetector(
 
     private fun handleCancel(event: MotionEvent, context: Context): Boolean {
         val session = activeSession ?: return false
+        if (session.interactiveTransitionMode) {
+            session.interactiveTransitionMode = false
+            callbacks.onInteractiveTransitionEnd(event.rawX, event.rawY, canceled = true)
+            reset()
+            return true
+        }
         if (!session.handoff.nativeStreamCancelled) {
             handoff.resume(session.handoff, context, event)
         }

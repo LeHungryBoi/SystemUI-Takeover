@@ -5,7 +5,7 @@ import com.wide.takeover.config.AppConfig
 import kotlin.math.pow
 
 /**
- * Pure decision & transform math for Takeover's custom App Open / Close transitions.
+ * Pure decision & transform math for Takeover's unified App <-> Launcher <-> Recents transitions.
  * Kept free of Xposed/Framework dependencies so it can be unit-tested on the JVM.
  */
 internal object AppTransitionPolicy {
@@ -26,6 +26,7 @@ internal object AppTransitionPolicy {
     private val EXCLUDED_TAKEOVER_ACTIVITIES = setOf(
         "${BuildConfig.APPLICATION_ID}.ui.CustomRecentsActivity",
         "${BuildConfig.APPLICATION_ID}.ui.DummyTakeoverActivity",
+        "${BuildConfig.APPLICATION_ID}.ui.TakeoverHomeActivity",
     )
 
     enum class TransitionKind {
@@ -33,6 +34,19 @@ internal object AppTransitionPolicy {
         CLOSE_APP,
         SWITCH_APP,
         IGNORE,
+    }
+
+    data class BoundsRect(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+    ) {
+        val width: Float get() = (right - left).coerceAtLeast(0f)
+        val height: Float get() = (bottom - top).coerceAtLeast(0f)
+        val centerX: Float get() = (left + right) / 2f
+        val centerY: Float get() = (top + bottom) / 2f
+        val isEmpty: Boolean get() = width <= 1f || height <= 1f
     }
 
     data class RequestParticipant(
@@ -70,6 +84,17 @@ internal object AppTransitionPolicy {
         val secondaryScale: Float,
         val secondaryAlpha: Float,
         val primaryOnTop: Boolean,
+        val primaryCenterX: Float = Float.NaN,
+        val primaryCenterY: Float = Float.NaN,
+    )
+
+    data class ScrubFrame(
+        val scale: Float,
+        val rotationDeg: Float,
+        val centerX: Float,
+        val centerY: Float,
+        val cornerRadiusPx: Float,
+        val alpha: Float,
     )
 
     fun isEnabled(resolveConfig: (String, String) -> String): Boolean =
@@ -109,7 +134,9 @@ internal object AppTransitionPolicy {
             return false
         }
 
-        if (isExcludedComponent(startTaskPackage, startTaskClass)) {
+        if (startTaskActivityType != ACTIVITY_TYPE_HOME &&
+            isExcludedComponent(startTaskPackage, startTaskClass)
+        ) {
             return false
         }
 
@@ -121,20 +148,16 @@ internal object AppTransitionPolicy {
         if (participants.isEmpty()) return false
 
         val hasExcludedParticipant = participants.any {
-            isExcludedComponent(it.packageName, it.className)
+            it.activityType != ACTIVITY_TYPE_HOME && isExcludedComponent(it.packageName, it.className)
         }
         if (hasExcludedParticipant && participants.none { it.isTask && it.activityType == ACTIVITY_TYPE_STANDARD }) {
             return false
         }
 
-        // Task-level participants or Home activation always qualify.
         if (participants.any { it.isTask && (it.activityType == ACTIVITY_TYPE_STANDARD || it.activityType == ACTIVITY_TYPE_HOME) }) {
             return true
         }
 
-        // For ActivityRecord-only transitions (e.g., Back closing the root activity of an app task):
-        // intercept only when closing the last non-finishing activity in the task so intra-app
-        // Activity-to-Activity navigation keeps standard behavior.
         if (transitionType == TRANSIT_CLOSE || transitionType == TRANSIT_TO_BACK) {
             return participants.any {
                 !it.isTask &&
@@ -143,7 +166,6 @@ internal object AppTransitionPolicy {
             }
         }
 
-        // Opening a brand-new standard task where startTask wasn't populated yet.
         val distinctTasks = participants.map { it.taskId }.filter { it >= 0 }.distinct()
         return distinctTasks.size >= 2
     }
@@ -172,7 +194,6 @@ internal object AppTransitionPolicy {
         val closingHome = closing.firstOrNull { it.activityType == ACTIVITY_TYPE_HOME }
 
         return when {
-            // App opening over Launcher (or opening a standard app task)
             openingStandard != null && (closingHome != null || closingStandard == null) -> {
                 TransitionPlan(
                     kind = TransitionKind.OPEN_APP,
@@ -180,7 +201,6 @@ internal object AppTransitionPolicy {
                     secondaryIndex = closingHome?.index ?: closing.firstOrNull { it.index != openingStandard.index }?.index,
                 )
             }
-            // App closing back to Launcher (or closing with no standard replacement)
             closingStandard != null && (openingHome != null || openingStandard == null) -> {
                 TransitionPlan(
                     kind = TransitionKind.CLOSE_APP,
@@ -188,7 +208,6 @@ internal object AppTransitionPolicy {
                     secondaryIndex = openingHome?.index ?: opening.firstOrNull { it.index != closingStandard.index }?.index,
                 )
             }
-            // Switching directly between two different standard app tasks
             openingStandard != null && closingStandard != null && openingStandard.taskId != closingStandard.taskId -> {
                 TransitionPlan(
                     kind = TransitionKind.SWITCH_APP,
@@ -209,19 +228,41 @@ internal object AppTransitionPolicy {
         kind: TransitionKind,
         rawFraction: Float,
         maxRotationDegrees: Float,
+    ): ScaleRotateFrame = computeFrame(
+        kind = kind,
+        rawFraction = rawFraction,
+        maxRotationDegrees = maxRotationDegrees,
+        fullBounds = null,
+        anchorBounds = null,
+    )
+
+    fun computeFrame(
+        kind: TransitionKind,
+        rawFraction: Float,
+        maxRotationDegrees: Float,
+        fullBounds: BoundsRect?,
+        anchorBounds: BoundsRect?,
     ): ScaleRotateFrame {
         val t = rawFraction.coerceIn(0f, 1f)
         val eased = easeOutCubic(t)
         val angle = maxRotationDegrees.coerceIn(0f, 720f)
+        val hasAnchor = fullBounds != null && !fullBounds.isEmpty && anchorBounds != null && !anchorBounds.isEmpty
 
         return when (kind) {
             TransitionKind.OPEN_APP, TransitionKind.SWITCH_APP -> {
-                val scale = lerp(0.24f, 1.0f, eased)
+                val minScale = if (hasAnchor) {
+                    (anchorBounds!!.width / fullBounds!!.width).coerceIn(0.14f, 0.72f)
+                } else {
+                    0.24f
+                }
+                val scale = lerp(minScale, 1.0f, eased)
                 val rotation = lerp(-angle, 0f, eased)
-                val alpha = ((t / 0.35f).coerceIn(0f, 1f)).let { a -> lerp(0.15f, 1.0f, a) }
+                val alpha = ((t / 0.28f).coerceIn(0f, 1f)).let { a -> lerp(0.18f, 1.0f, a) }
                 val cornerRadius = lerp(90f, 0f, eased)
-                val bgScale = lerp(1.0f, 0.92f, eased)
-                val bgAlpha = lerp(1.0f, 0.72f, eased)
+                val bgScale = lerp(1.0f, 0.90f, eased)
+                val bgAlpha = lerp(1.0f, 0.68f, eased)
+                val cx = if (hasAnchor) lerp(anchorBounds!!.centerX, fullBounds!!.centerX, eased) else Float.NaN
+                val cy = if (hasAnchor) lerp(anchorBounds!!.centerY, fullBounds!!.centerY, eased) else Float.NaN
                 ScaleRotateFrame(
                     primaryScale = scale,
                     primaryRotationDeg = rotation,
@@ -230,16 +271,26 @@ internal object AppTransitionPolicy {
                     secondaryScale = bgScale,
                     secondaryAlpha = bgAlpha,
                     primaryOnTop = true,
+                    primaryCenterX = cx,
+                    primaryCenterY = cy,
                 )
             }
             TransitionKind.CLOSE_APP -> {
-                val scale = lerp(1.0f, 0.22f, eased)
+                val minScale = if (hasAnchor) {
+                    (anchorBounds!!.width / fullBounds!!.width).coerceIn(0.14f, 0.72f)
+                } else {
+                    0.22f
+                }
+                val scale = lerp(1.0f, minScale, eased)
                 val rotation = lerp(0f, angle, eased)
-                val fadeFraction = ((t - 0.52f) / 0.48f).coerceIn(0f, 1f)
+                val fadeStart = if (hasAnchor) 0.62f else 0.52f
+                val fadeFraction = ((t - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
                 val alpha = lerp(1.0f, 0.0f, fadeFraction)
                 val cornerRadius = lerp(0f, 96f, eased)
-                val bgScale = lerp(0.92f, 1.0f, eased)
-                val bgAlpha = lerp(0.72f, 1.0f, eased)
+                val bgScale = lerp(0.90f, 1.0f, eased)
+                val bgAlpha = lerp(0.68f, 1.0f, eased)
+                val cx = if (hasAnchor) lerp(fullBounds!!.centerX, anchorBounds!!.centerX, eased) else Float.NaN
+                val cy = if (hasAnchor) lerp(fullBounds!!.centerY, anchorBounds!!.centerY, eased) else Float.NaN
                 ScaleRotateFrame(
                     primaryScale = scale,
                     primaryRotationDeg = rotation,
@@ -248,6 +299,8 @@ internal object AppTransitionPolicy {
                     secondaryScale = bgScale,
                     secondaryAlpha = bgAlpha,
                     primaryOnTop = true,
+                    primaryCenterX = cx,
+                    primaryCenterY = cy,
                 )
             }
             TransitionKind.IGNORE -> ScaleRotateFrame(
@@ -262,6 +315,31 @@ internal object AppTransitionPolicy {
         }
     }
 
-    private fun lerp(start: Float, stop: Float, fraction: Float): Float =
+    fun computeScrubFrame(
+        progress: Float,
+        dragDxPx: Float,
+        dragDyPx: Float,
+        fullBounds: BoundsRect,
+        maxRotationDegrees: Float,
+    ): ScrubFrame {
+        val p = progress.coerceIn(0f, 1.15f)
+        val scale = lerp(1.0f, 0.44f, p.coerceIn(0f, 1f))
+        val dxNorm = if (fullBounds.width > 0f) (dragDxPx / fullBounds.width).coerceIn(-0.6f, 0.6f) else 0f
+        val subtleAngle = (maxRotationDegrees * 0.25f).coerceIn(0f, 22f)
+        val rotation = (p.coerceIn(0f, 1f) * subtleAngle) + (dxNorm * 16f)
+        val centerX = fullBounds.centerX + dragDxPx * 0.52f
+        val centerY = fullBounds.centerY + dragDyPx * 0.60f
+        val cornerRadius = lerp(0f, 76f, p.coerceIn(0f, 1f))
+        return ScrubFrame(
+            scale = scale,
+            rotationDeg = rotation,
+            centerX = centerX,
+            centerY = centerY,
+            cornerRadiusPx = cornerRadius,
+            alpha = 1f,
+        )
+    }
+
+    fun lerp(start: Float, stop: Float, fraction: Float): Float =
         start + (stop - start) * fraction
 }

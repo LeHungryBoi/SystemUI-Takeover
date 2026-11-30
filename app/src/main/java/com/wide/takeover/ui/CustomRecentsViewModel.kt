@@ -3,6 +3,7 @@ package com.wide.takeover.ui
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import com.wide.takeover.diagnostics.RecentDiagnostics
 import androidx.compose.ui.graphics.ImageBitmap
@@ -101,23 +102,41 @@ class CustomRecentsViewModel : ViewModel() {
             }
             for (task in tasks) {
                 val thumbnail = try {
-                    val buffer = boundSession.getTaskSnapshotBuffer(task.taskId)
-                    if (buffer == null) {
-                        RecentDiagnostics.warning("No snapshot HardwareBuffer for task ${task.taskId} (${task.packageName})")
-                        null
-                    } else {
-                        try {
+                    val bytes = runCatching { boundSession.getTaskSnapshotBytes(task.taskId) }.getOrNull()
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (decoded != null) {
                             RecentDiagnostics.debug(
-                                "Received task ${task.taskId} buffer: ${buffer.width}x${buffer.height}, " +
-                                    "format=${buffer.format}, usage=0x${buffer.usage.toString(16)}",
+                                "Decoded task ${task.taskId} snapshot bytes: ${decoded.width}x${decoded.height}, ${bytes.size}B",
                             )
-                            val bitmap = Bitmap.wrapHardwareBuffer(buffer, null)
-                            if (bitmap == null) {
-                                RecentDiagnostics.error("Bitmap.wrapHardwareBuffer returned null for task ${task.taskId}")
+                            decoded.asImageBitmap()
+                        } else {
+                            RecentDiagnostics.error("BitmapFactory.decodeByteArray returned null for task ${task.taskId}")
+                            null
+                        }
+                    } else {
+                        val buffer = boundSession.getTaskSnapshotBuffer(task.taskId)
+                        if (buffer == null) {
+                            RecentDiagnostics.warning("No snapshot available for task ${task.taskId} (${task.packageName})")
+                            null
+                        } else {
+                            var hwBitmap: Bitmap? = null
+                            try {
+                                RecentDiagnostics.debug(
+                                    "Received fallback HardwareBuffer for task ${task.taskId}: " +
+                                        "${buffer.width}x${buffer.height}, format=${buffer.format}, " +
+                                        "usage=0x${buffer.usage.toString(16)}",
+                                )
+                                hwBitmap = Bitmap.wrapHardwareBuffer(buffer, null)
+                                val argb = hwBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                                if (argb == null) {
+                                    RecentDiagnostics.error("HardwareBuffer conversion returned null for task ${task.taskId}")
+                                }
+                                argb?.asImageBitmap()
+                            } finally {
+                                runCatching { hwBitmap?.recycle() }
+                                buffer.close()
                             }
-                            bitmap?.asImageBitmap()
-                        } finally {
-                            buffer.close()
                         }
                     }
                 } catch (t: Throwable) {

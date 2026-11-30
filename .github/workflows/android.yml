@@ -79,7 +79,7 @@ jobs:
       - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Run unit tests and build debug APK
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon -PappVersionPatch="${{ github.run_number }}" testDebugUnitTest assembleDebug
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:

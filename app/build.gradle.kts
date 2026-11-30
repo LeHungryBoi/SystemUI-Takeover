@@ -15,11 +15,15 @@ android {
     }
 
     defaultConfig {
+        val ciVersionPatch = (project.findProperty("appVersionPatch") as? String)
+            ?.trim()
+            ?.toIntOrNull()
+            ?.takeIf { it >= 0 }
         applicationId = "com.wide.takeover"
         minSdk = 35
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = (ciVersionPatch ?: 0).coerceAtLeast(1)
+        versionName = "1.0.${ciVersionPatch ?: 0}"
         buildConfigField(
             "String",
             "PREMIUM_API_URLS",

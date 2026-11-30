@@ -13,6 +13,29 @@ internal object TaskSnapshotBridge {
         loggedSignaturesThisSession.set(false)
     }
 
+    fun fetchEncodedSnapshot(
+        atm: Any,
+        taskId: Int,
+        userId: Int,
+        forceCapture: Boolean,
+        log: (String) -> Unit,
+        serviceManagerLookup: () -> Any? = { defaultTaskSnapshotManagerService() },
+    ): EncodedSnapshot? {
+        val snapshot = acquireTaskSnapshot(
+            atm = atm,
+            taskId = taskId,
+            userId = userId,
+            forceCapture = forceCapture,
+            log = log,
+            serviceManagerLookup = serviceManagerLookup,
+        )
+        if (snapshot == null) {
+            log("RecentTasks: no TaskSnapshot returned for task $taskId")
+            return null
+        }
+        return SnapshotImageCodec.encodeTaskSnapshot(snapshot = snapshot, log = log)
+    }
+
     fun fetchTaskSnapshotBuffer(
         atm: Any,
         taskId: Int,
@@ -243,6 +266,14 @@ internal object TaskSnapshotBridge {
         }
     }
 
+    internal fun resolveAndroid17SnapshotManagerForHooks(atm: Any?): Any? {
+        val failures = mutableListOf<String>()
+        if (atm != null) {
+            resolveAndroid17SnapshotManager(atm, { defaultTaskSnapshotManagerService() }, failures)?.let { return it }
+        }
+        return runCatching { defaultTaskSnapshotManagerService() }.getOrNull()
+    }
+
     private fun resolveAndroid17SnapshotManager(
         atm: Any,
         serviceManagerLookup: () -> Any?,
@@ -275,16 +306,29 @@ internal object TaskSnapshotBridge {
     private fun resolveTaskSnapshotController(atm: Any): Any? {
         val wm = readField(atm, "mWindowManager") ?: return null
         return readField(wm, "mTaskSnapshotController")
+            ?: readField(wm, "mSnapshotController")
     }
 
     private fun defaultTaskSnapshotManagerService(): Any? {
         val cl = ClassLoader.getSystemClassLoader()
+        runCatching {
+            val tsmClass = Class.forName("android.window.TaskSnapshotManager", false, cl)
+            val getInstance = findMethod(tsmClass, "getInstance")
+            getInstance?.invoke(null)
+        }.getOrNull()?.let { return it }
+
         val smClass = Class.forName("android.os.ServiceManager", false, cl)
         val getService = findMethod(smClass, "getService", String::class.java) ?: return null
-        val binder = getService.invoke(null, "task_snapshot") as? IBinder ?: return null
-        val stubClass = Class.forName("android.window.ITaskSnapshotManager\$Stub", false, cl)
-        val asInterface = findMethod(stubClass, "asInterface", IBinder::class.java) ?: return null
-        return asInterface.invoke(null, binder)
+        for (serviceName in listOf("task_snapshot", "snapshot", "snapshot_manager")) {
+            val binder = getService.invoke(null, serviceName) as? IBinder ?: continue
+            val stubClass = runCatching {
+                Class.forName("android.window.ITaskSnapshotManager\$Stub", false, cl)
+            }.getOrNull() ?: continue
+            val asInterface = findMethod(stubClass, "asInterface", IBinder::class.java) ?: continue
+            val iface = asInterface.invoke(null, binder)
+            if (iface != null) return iface
+        }
+        return null
     }
 
     private fun resolveResolutionHigh(): Int {

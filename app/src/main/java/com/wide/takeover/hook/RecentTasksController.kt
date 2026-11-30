@@ -24,6 +24,7 @@ internal object RecentTasksController {
     private const val MAX_TASKS = 20
 
     private val preCapturedSnapshots = ConcurrentHashMap<Int, HardwareBuffer>()
+    private val preCapturedEncodedSnapshots = ConcurrentHashMap<Int, EncodedSnapshot>()
 
     fun openCustomRecents(context: Context, log: (String) -> Unit) {
         val diagnosticLog = RecentTasksDiagnostics.beginSession(context, log)
@@ -31,7 +32,14 @@ internal object RecentTasksController {
             val atm = resolveActivityTaskManagerService(diagnosticLog)
             if (atm == null) {
                 diagnosticLog("RecentTasks: IActivityTaskManager is unavailable")
+            } else {
+                TaskSnapshotCaptureHook.tryRegisterTaskSnapshotListener(atm)
             }
+            TaskSnapshotCacheStore.shared.getTelemetry().forEach { line ->
+                diagnosticLog("RecentTasks: $line")
+            }
+            diagnosticLog("RecentTasks: capture-hook cache keys=${TaskSnapshotCacheStore.shared.cachedTaskIds()}")
+
             val tasks = queryRecentTasks(context, atm, diagnosticLog)
             diagnosticLog("RecentTasks: loaded ${tasks.size} task(s)")
 
@@ -39,16 +47,24 @@ internal object RecentTasksController {
             clearPreCapturedSnapshots()
             tasks.firstOrNull()?.let { topTask ->
                 if (atm != null) {
-                    val buffer = TaskSnapshotBridge.fetchTaskSnapshotBuffer(
+                    val encoded = TaskSnapshotBridge.fetchEncodedSnapshot(
                         atm = atm,
                         taskId = topTask.taskId,
                         userId = currentUserId(),
                         forceCapture = true,
                         log = diagnosticLog,
                     )
-                    if (buffer != null) {
-                        preCapturedSnapshots[topTask.taskId] = buffer
-                        diagnosticLog("RecentTasks: pre-captured current task ${topTask.taskId}")
+                    if (encoded != null) {
+                        preCapturedEncodedSnapshots[topTask.taskId] = encoded
+                        TaskSnapshotCacheStore.shared.put(
+                            taskId = topTask.taskId,
+                            encoded = encoded,
+                            source = "pre-capture",
+                        )
+                        diagnosticLog(
+                            "RecentTasks: pre-captured current task ${topTask.taskId} " +
+                                "(${encoded.width}x${encoded.height}, ${encoded.bytes.size}B)",
+                        )
                     } else {
                         diagnosticLog("RecentTasks: current task ${topTask.taskId} has no snapshot buffer")
                     }
@@ -109,7 +125,7 @@ internal object RecentTasksController {
                     log("RecentTasks: snapshot buffer unavailable for task $taskId")
                 } else {
                     log(
-                        "RecentTasks: returning snapshot for task $taskId " +
+                        "RecentTasks: returning snapshot buffer for task $taskId " +
                             "(${buffer.width}x${buffer.height}, format=${buffer.format}, " +
                             "usage=0x${buffer.usage.toString(16)})",
                     )
@@ -117,6 +133,56 @@ internal object RecentTasksController {
                 buffer
             } catch (t: Throwable) {
                 log("RecentTasks: getTaskSnapshotBuffer($taskId) failed: ${t.javaClass.simpleName}: ${t.message}")
+                null
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+        }
+
+        override fun getTaskSnapshotBytes(taskId: Int): ByteArray? {
+            if (!isAllowedCaller(context, allowedUid, "getTaskSnapshotBytes", log)) return null
+            val token = Binder.clearCallingIdentity()
+            return try {
+                val preCaptured = preCapturedEncodedSnapshots.remove(taskId)
+                if (preCaptured != null) {
+                    log(
+                        "RecentTasks: serving task $taskId from pre-capture " +
+                            "(${preCaptured.width}x${preCaptured.height}, ${preCaptured.bytes.size}B)",
+                    )
+                    return preCaptured.bytes
+                }
+
+                val cached = TaskSnapshotCacheStore.shared.get(taskId)
+                if (cached != null) {
+                    log(
+                        "RecentTasks: serving task $taskId from capture cache (${cached.source}, " +
+                            "${cached.encoded.width}x${cached.encoded.height}, ${cached.encoded.bytes.size}B)",
+                    )
+                    return cached.encoded.bytes
+                }
+
+                val onDemand = atm?.let {
+                    TaskSnapshotBridge.fetchEncodedSnapshot(
+                        atm = it,
+                        taskId = taskId,
+                        userId = currentUserId(),
+                        forceCapture = false,
+                        log = log,
+                    )
+                }
+                if (onDemand != null) {
+                    TaskSnapshotCacheStore.shared.put(taskId, onDemand, "on-demand")
+                    log(
+                        "RecentTasks: serving task $taskId from on-demand query " +
+                            "(${onDemand.width}x${onDemand.height}, ${onDemand.bytes.size}B)",
+                    )
+                    return onDemand.bytes
+                }
+
+                log("RecentTasks: encoded snapshot unavailable for task $taskId")
+                null
+            } catch (t: Throwable) {
+                log("RecentTasks: getTaskSnapshotBytes($taskId) failed: ${t.javaClass.simpleName}: ${t.message}")
                 null
             } finally {
                 Binder.restoreCallingIdentity(token)
@@ -158,6 +224,8 @@ internal object RecentTasksController {
             val token = Binder.clearCallingIdentity()
             return try {
                 preCapturedSnapshots.remove(taskId)?.close()
+                preCapturedEncodedSnapshots.remove(taskId)
+                TaskSnapshotCacheStore.shared.remove(taskId)
                 if (atm == null) return false
                 val removed = XposedHelpers.callMethod(atm, "removeTask", taskId) as? Boolean
                 removed != false
@@ -174,6 +242,7 @@ internal object RecentTasksController {
             val token = Binder.clearCallingIdentity()
             return try {
                 clearPreCapturedSnapshots()
+                TaskSnapshotCacheStore.shared.clear()
                 if (atm == null) return 0
                 val liveIds = queryRecentTasks(context, atm, log).map { it.taskId }
                 val targetIds = (liveIds + initialTaskIds).distinct()
@@ -262,6 +331,7 @@ internal object RecentTasksController {
     private fun clearPreCapturedSnapshots() {
         val entries = preCapturedSnapshots.values.toList()
         preCapturedSnapshots.clear()
+        preCapturedEncodedSnapshots.clear()
         entries.forEach { buffer -> runCatching { buffer.close() } }
     }
 

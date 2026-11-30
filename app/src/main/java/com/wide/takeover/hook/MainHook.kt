@@ -246,6 +246,7 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
             enableInputFilter(inputManagerService, lpparam.classLoader)
             UniversalCopyManager.installHooks(lpparam.classLoader)
             ClipboardHook.installHook(lpparam.classLoader)
+            TaskSnapshotCaptureHook.installHooks(lpparam.classLoader)
 
         } catch (t: Throwable) {
             XposedBridge.log("$TAG: Error during InputManagerService hook: ${t.message}")
@@ -319,6 +320,7 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                                 as android.content.Context
                             GestureManager.initSystemServer(context)
                             PremiumPluginLoader.verifyDeviceBinding(context)
+                            TaskSnapshotCaptureHook.tryRegisterTaskSnapshotListener(null)
                             notifyModuleLoaded(context)
                         } catch (t: Throwable) {
                             XposedBridge.log("$TAG: Failed to initialize GestureManager in start(): ${t.message}")
@@ -379,6 +381,7 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                                 as android.content.Context
                             GestureManager.initSystemServer(context)
                             PremiumPluginLoader.verifyDeviceBinding(context)
+                            TaskSnapshotCaptureHook.tryRegisterTaskSnapshotListener(null)
                             notifyModuleLoaded(context)
                         } catch (t: Throwable) {
                             XposedBridge.log("$TAG: Failed to initialize GestureManager in start(): ${t.message}")

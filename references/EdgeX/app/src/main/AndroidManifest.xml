@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:name=".App"
+        android:allowBackup="true"
+            android:dataExtractionRules="@xml/data_extraction_rules"
+            android:fullBackupContent="@xml/backup_rules"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:supportsRtl="true"
+            android:theme="@style/Theme.EdgeX">
+
+        <meta-data
+                android:name="xposedmodule"
+                android:value="true" />
+        <meta-data
+                android:name="xposeddescription"
+                android:value="Gesture Control Module" />
+        <meta-data
+                android:name="xposedminversion"
+                android:value="82" />
+        <meta-data
+                android:name="xposedscope"
+                android:value="android" />
+
+        <activity
+                android:name=".ui.MainActivity"
+                android:exported="true"
+                android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        
+        <activity
+            android:name=".ui.GesturesActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.FreezerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX"
+            android:windowSoftInputMode="adjustResize"/>
+
+        <activity
+            android:name=".ui.ThemeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.ActionSelectionActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.ShortcutSelectionActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.ShellCommandActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.KeysActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.SubGestureActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.AppSelectionActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.MusicControlActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.FastScrollActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.PieSettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.EdgeLightingSettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.EdgeLightingAppFilterActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.FluidEffectSettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.MultiActionsListActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.MultiActionEditActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.AppIconPickerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+                android:name=".ui.PanelConfigActivity"
+                android:exported="false"
+                android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.ConditionActionActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.ConditionPickerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
+            android:name=".ui.PremiumActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EdgeX" />
+
+        <receiver
+            android:name=".config.ConfigSnapshotReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".service.UpdateCheckReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.fan.edgex.ACTION_BACKGROUND_UPDATE_CHECK" />
+                <action android:name="com.fan.edgex.ACTION_SKIP_UPDATE_VERSION" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".service.UpdateCheckJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".config.ShellExecutorService"
+            android:exported="true" />
+
+        <service
+            android:name=".license.KeystoreVerifierService"
+            android:exported="true" />
+
+        <service
+            android:name=".service.NotificationEdgeService"
+            android:label="@string/edge_lighting_notification_service"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+    </application>
+
+</manifest>

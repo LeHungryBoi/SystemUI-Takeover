@@ -1,0 +1,22 @@
+[submodule "references/libxposed-api"]
+	path = references/libxposed-api
+	url = https://github.com/libxposed/api.git
+
+[submodule "references/libxposed-service"]
+	path = references/libxposed-service
+	url = https://github.com/libxposed/service.git
+
+[submodule "references/libxposed-example"]
+	path = references/libxposed-example
+	url = https://github.com/libxposed/example.git
+	shallow = true
+
+[submodule "references/libxposed-helper"]
+	path = references/libxposed-helper
+	url = https://github.com/libxposed/helper.git
+	shallow = true
+
+[submodule "references/Vector/framework"]
+	path = references/Vector/framework
+	url = https://github.com/JingMatrix/Vector.git
+	shallow = true

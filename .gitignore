@@ -1,0 +1,18 @@
+# Gradle
+.gradle/
+**/build/
+
+# Android Studio / local machine
+.idea/
+*.iml
+local.properties
+
+# Signing material and generated packages
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,95 @@
+name: Cleanup Old Releases
+
+on:
+  workflow_run:
+    workflows: ["Android Build & Release"]
+    types:
+      - completed
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      keep_count:
+        description: 'Number of newest releases to keep'
+        required: false
+        default: '3'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cleanup-old-releases
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    steps:
+      - name: Keep newest 3 Releases and delete older ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          KEEP_COUNT: ${{ inputs.keep_count || '3' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$KEEP_COUNT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid keep_count: $KEEP_COUNT"
+            exit 1
+          fi
+
+          RELEASES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate | jq -s 'add // []')"
+          TOTAL_COUNT="$(printf '%s' "$RELEASES_JSON" | jq '[.[] | select(.draft == false)] | length')"
+
+          echo "Found $TOTAL_COUNT published releases; keeping newest $KEEP_COUNT."
+
+          if (( TOTAL_COUNT <= KEEP_COUNT )); then
+            echo "Nothing to clean up."
+            echo "Kept all $TOTAL_COUNT releases (limit: $KEEP_COUNT)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          KEPT_TAGS="$(printf '%s' "$RELEASES_JSON" | jq -r --argjson keep "$KEEP_COUNT" '
+            [.[] | select(.draft == false)]
+            | sort_by(.published_at // .created_at) | reverse
+            | .[:$keep]
+            | .[].tag_name
+          ')"
+
+          OLD_RELEASES="$(printf '%s' "$RELEASES_JSON" | jq -r --argjson keep "$KEEP_COUNT" '
+            [.[] | select(.draft == false)]
+            | sort_by(.published_at // .created_at) | reverse
+            | .[$keep:]
+            | .[]
+            | "\(.id)\t\(.tag_name)"
+          ')"
+
+          DELETED_COUNT=0
+          while IFS=$'\t' read -r RELEASE_ID TAG_NAME; do
+            [[ -z "$RELEASE_ID" ]] && continue
+            echo "Deleting old release id=$RELEASE_ID tag=$TAG_NAME"
+            if [[ -n "$TAG_NAME" && "$TAG_NAME" != "null" ]]; then
+              gh release delete "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || {
+                gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}"
+                gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG_NAME}" >/dev/null 2>&1 || true
+              }
+            else
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}"
+            fi
+            DELETED_COUNT=$((DELETED_COUNT + 1))
+          done <<< "$OLD_RELEASES"
+
+          {
+            echo "### Release Cleanup Summary"
+            echo "- Kept newest **$KEEP_COUNT** releases:"
+            while IFS= read -r KEPT; do
+              [[ -n "$KEPT" ]] && echo "  - \`$KEPT\`"
+            done <<< "$KEPT_TAGS"
+            echo "- Deleted **$DELETED_COUNT** older release(s) and their tags."
+          } >> "$GITHUB_STEP_SUMMARY"

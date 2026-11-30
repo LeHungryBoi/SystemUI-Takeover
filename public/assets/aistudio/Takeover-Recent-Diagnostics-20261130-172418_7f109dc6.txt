@@ -1,0 +1,60 @@
+Takeover Recent Diagnostics
+Generated: 2026-11-30 17:24:18.609
+Package: com.wide.takeover
+Version: 1.0.18
+Android: 17 (SDK 37)
+Device: OnePlus PLR110
+Build: CP2A.260605.016 release-keys
+Fingerprint: OnePlus/PLR110/OP6117L1:16/BP2A.250605.015/B.c4db98_17de607_17d624d:user/release-keys
+App UID: 10765
+Process: com.wide.takeover
+App label: Takeover
+
+===== APP PROCESS =====
+2026-11-30 17:24:17.861 [I] Session started: package=com.wide.takeover, version=1.0.18, sdk=37, release=17, device=OnePlus PLR110, uid=10765
+2026-11-30 17:24:17.861 [I] Loaded 4 task(s); sessionBinderPresent=true; sessionAlive=true; uid=10765
+2026-11-30 17:24:17.900 [W] No snapshot available for task 2340 (com.android.shell)
+2026-11-30 17:24:17.921 [W] No snapshot available for task 2313 (com.google.android.calculator)
+2026-11-30 17:24:17.949 [W] No snapshot available for task 2332 (com.google.android.apps.bard)
+2026-11-30 17:24:17.968 [W] No snapshot available for task 2331 (org.mozilla.firefox)
+2026-11-30 17:24:18.609 [I] User requested a diagnostics export
+
+===== SYSTEM SERVER / RECENTS BACKEND =====
+2026-11-30 17:24:17.838 [system_server] Session started: package=com.wide.takeover, version=1.0.18, appUid=10765, sdk=37, release=17, device=OnePlus PLR110
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: com.android.server.wm.TaskSnapshotController methods=[clearSnapshotCache()->void; createLowResSnapshot(TaskSnapshot)->TaskSnapshot; findAppTokenForSnapshot(Task)->ActivityRecord; findAppTokenForSnapshot(WindowContainer)->ActivityRecord; getRecordSnapshotSupplier(Task,int)->AbsAppSnapshotController$SnapshotSupplier; getSnapshot(int,int)->TaskSnapshot; getSnapshot(int,int,int)->TaskSnapshot; getSnapshotCaptureTime(int)->long; getSnapshotFromDisk(int,int,boolean,int)->TaskSnapshot; lambda$getRecordSnapshotSupplier$0(int,Task,TaskSnapshot)->void; lambda$snapshotForSleeping$6(boolean,Task)->void; recordSnapshot(Task)->void; recordSnapshot(Task,Transition$ChangeInfo)->void; removeAndDeleteSnapshot(int,int)->void; removeSnapshotCache(int)->void; snapshotForSleeping(int)->void; snapshotTasks(ArraySet)->void; updateCacheWithLowResSnapshotIfNeeded(Task,TaskSnapshot)->boolean; captureSnapshot(WindowContainer,boolean)->AbsAppSnapshotController$SnapshotSupplier; createSnapshot(WindowContainer,float,Rect,Builder,boolean)->ScreenshotHardwareBuffer]
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: hooked com.android.server.wm.TaskSnapshotController#recordSnapshot (2 overloads)
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: com.android.server.wm.AbsAppSnapshotController methods=[captureSnapshot(WindowContainer,boolean)->AbsAppSnapshotController$SnapshotSupplier; createSnapshot(WindowContainer,float,Rect,Builder,boolean)->ScreenshotHardwareBuffer; drawAppThemeSnapshot(WindowContainer)->Supplier; findAppTokenForSnapshot(WindowContainer)->ActivityRecord; getSnapshotMode(WindowContainer)->int; initSnapshotScale()->float; lambda$recordSnapshotInner$0(WindowContainer,Consumer,TaskSnapshot)->void; prepareTaskSnapshot(WindowContainer,Builder)->Rect; recordSnapshotInner(WindowContainer,boolean,Consumer)->AbsAppSnapshotController$SnapshotSupplier; setSnapshotEnabled(boolean)->void; setSnapshotReleaser(Consumer)->void; shouldDisableSnapshots()->boolean; snapshot(WindowContainer)->TaskSnapshot; snapshot(WindowContainer,float)->TaskSnapshot; snapshot(WindowContainer,float,boolean)->TaskSnapshot; snapshot(WindowContainer,boolean)->TaskSnapshot; validateSnapshot(TaskSnapshot)->TaskSnapshot]
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: hooked com.android.server.wm.AbsAppSnapshotController#recordSnapshotInner (1 overloads)
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: hooked com.android.server.wm.AbsAppSnapshotController#prepareTaskSnapshot (1 overloads)
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: hooked com.android.server.wm.AbsAppSnapshotController#snapshot (4 overloads)
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: com.android.server.wm.TaskSnapshotCache methods=[getSnapshot(int,int,int)->TaskSnapshot; getSnapshotFromDisk(int,int,boolean,int)->TaskSnapshot; putSnapshot(Task,TaskSnapshot)->void; putSnapshot(WindowContainer,TaskSnapshot)->void; getSnapshotInner(Integer)->TaskSnapshot; onSnapshotEntryPutOrRemoved(Integer)->void; setSafeSnapshotReleaser(Consumer)->void; waitForLowResSnapshotEntryPutOrRemoved(Integer)->void]
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: hooked com.android.server.wm.TaskSnapshotCache#putSnapshot (2 overloads)
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: com.android.server.wm.SnapshotCache methods=[getSnapshotInner(Integer)->TaskSnapshot; onSnapshotEntryPutOrRemoved(Integer)->void; putSnapshot(WindowContainer,TaskSnapshot)->void; setSafeSnapshotReleaser(Consumer)->void; waitForLowResSnapshotEntryPutOrRemoved(Integer)->void]
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: class not found: com.android.server.wm.SnapshotManagerService
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: installed 10 snapshot hook(s)
+2026-11-30 17:24:17.838 [system_server] RecentTasks: CaptureHook: registerTaskSnapshotListener not found on android.window.TaskSnapshotManager
+2026-11-30 17:24:17.838 [system_server] RecentTasks: capture-hook cache keys=[]
+2026-11-30 17:24:17.839 [system_server] RecentTasks: loaded 4 task(s)
+2026-11-30 17:24:17.843 [system_server] RecentTasks: acquired task 2340 via Android17 ITaskSnapshotManager.takeTaskSnapshot(int,boolean,boolean,boolean)
+2026-11-30 17:24:17.844 [system_server] RecentTasks: current task 2340 has no snapshot buffer
+2026-11-30 17:24:17.894 [system_server] RecentTasks: acquired task 2340 via Android17 ITaskSnapshotManager.takeTaskSnapshot(int,boolean,boolean,boolean)
+2026-11-30 17:24:17.895 [system_server] RecentTasks: encoded snapshot unavailable for task 2340
+2026-11-30 17:24:17.899 [system_server] RecentTasks: acquired task 2340 via Android17 ITaskSnapshotManager.takeTaskSnapshot(int,boolean,boolean,boolean)
+2026-11-30 17:24:17.900 [system_server] RecentTasks: TaskSnapshot for 2340 returned no HardwareBuffer (snapshotType=android.window.TaskSnapshot)
+2026-11-30 17:24:17.900 [system_server] RecentTasks: snapshot buffer unavailable for task 2340
+2026-11-30 17:24:17.910 [system_server] RecentTasks: acquired task 2313 via Android17 ITaskSnapshotManager.getTaskSnapshot(int,long,int)
+2026-11-30 17:24:17.910 [system_server] RecentTasks: encoded snapshot unavailable for task 2313
+2026-11-30 17:24:17.921 [system_server] RecentTasks: acquired task 2313 via Android17 ITaskSnapshotManager.getTaskSnapshot(int,long,int)
+2026-11-30 17:24:17.921 [system_server] RecentTasks: TaskSnapshot for 2313 returned no HardwareBuffer (snapshotType=android.window.TaskSnapshot)
+2026-11-30 17:24:17.921 [system_server] RecentTasks: snapshot buffer unavailable for task 2313
+2026-11-30 17:24:17.936 [system_server] RecentTasks: acquired task 2332 via Android17 ITaskSnapshotManager.getTaskSnapshot(int,long,int)
+2026-11-30 17:24:17.936 [system_server] RecentTasks: encoded snapshot unavailable for task 2332
+2026-11-30 17:24:17.949 [system_server] RecentTasks: acquired task 2332 via Android17 ITaskSnapshotManager.getTaskSnapshot(int,long,int)
+2026-11-30 17:24:17.949 [system_server] RecentTasks: TaskSnapshot for 2332 returned no HardwareBuffer (snapshotType=android.window.TaskSnapshot)
+2026-11-30 17:24:17.949 [system_server] RecentTasks: snapshot buffer unavailable for task 2332
+2026-11-30 17:24:17.959 [system_server] RecentTasks: acquired task 2331 via Android17 ITaskSnapshotManager.getTaskSnapshot(int,long,int)
+2026-11-30 17:24:17.959 [system_server] RecentTasks: encoded snapshot unavailable for task 2331
+2026-11-30 17:24:17.968 [system_server] RecentTasks: acquired task 2331 via Android17 ITaskSnapshotManager.getTaskSnapshot(int,long,int)
+2026-11-30 17:24:17.968 [system_server] RecentTasks: TaskSnapshot for 2331 returned no HardwareBuffer (snapshotType=android.window.TaskSnapshot)
+2026-11-30 17:24:17.968 [system_server] RecentTasks: snapshot buffer unavailable for task 2331
+2026-11-30 17:24:18.609 [system_server] Diagnostics report requested by app UID=10765

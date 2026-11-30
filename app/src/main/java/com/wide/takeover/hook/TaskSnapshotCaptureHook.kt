@@ -8,18 +8,21 @@ import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Hooks Android 17 (and legacy) WindowManager snapshot pipelines inside system_server
- * so full-resolution TaskSnapshots are captured right when apps leave the foreground,
- * before `onlyCacheLowResTaskSnapshot` replaces them with low-res buffers.
+ * so full-resolution TaskSnapshots / ScreenshotHardwareBuffers are captured right when
+ * tasks leave the foreground, before `onlyCacheLowResTaskSnapshot` evicts them.
  */
 internal object TaskSnapshotCaptureHook {
     private const val TAG = "EdgeX"
     private const val MAX_EDGE_PX = 1080
+    private const val MAX_RUNTIME_TELEMETRY = 24
 
     private val installed = AtomicBoolean(false)
     private val listenerRegistered = AtomicBoolean(false)
+    private val runtimeTelemetryCount = AtomicInteger(0)
     private val encoderExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "TakeoverSnapshotEncoder").apply { isDaemon = true }
     }
@@ -36,11 +39,15 @@ internal object TaskSnapshotCaptureHook {
                 "recordSnapshotInner",
                 "prepareTaskSnapshot",
                 "snapshot",
+                "createSnapshot",
+                "lambda\$getRecordSnapshotSupplier\$0",
             ),
             "com.android.server.wm.AbsAppSnapshotController" to listOf(
                 "recordSnapshotInner",
                 "prepareTaskSnapshot",
                 "snapshot",
+                "createSnapshot",
+                "lambda\$recordSnapshotInner\$0",
             ),
             "com.android.server.wm.TaskSnapshotCache" to listOf(
                 "putSnapshot",
@@ -162,7 +169,14 @@ internal object TaskSnapshotCaptureHook {
         override fun afterHookedMethod(param: MethodHookParam) {
             val snapshot = findTaskSnapshot(param.result, param.args) ?: return
             val taskId = extractTaskId(param.args)
-            if (taskId < 0) return
+            if (taskId < 0) {
+                recordRuntime(
+                    store,
+                    "CaptureHook: $shortClass.$methodName returned ${snapshot.javaClass.simpleName} but taskId=-1 " +
+                        "(args=${param.args?.joinToString(",") { it?.javaClass?.simpleName ?: "null" }})",
+                )
+                return
+            }
 
             captureFromSnapshotObject(
                 taskId = taskId,
@@ -185,13 +199,24 @@ internal object TaskSnapshotCaptureHook {
         val argbBitmap = SnapshotImageCodec.copyToArgbBitmap(
             snapshot = snapshot,
             maxEdgePx = MAX_EDGE_PX,
-            log = { msg -> store.recordTelemetry(msg) },
-        ) ?: return
+            log = { msg -> recordRuntime(store, msg) },
+        )
+        if (argbBitmap == null) {
+            recordRuntime(
+                store,
+                "CaptureHook: $source task=$taskId had null/unreadable buffer (${SnapshotImageCodec.describeSnapshotObject(snapshot)})",
+            )
+            return
+        }
 
         encoderExecutor.execute {
             val encoded = SnapshotImageCodec.compressArgbBitmap(argbBitmap)
             if (encoded != null) {
                 store.put(taskId = taskId, encoded = encoded, source = source)
+                recordRuntime(
+                    store,
+                    "CaptureHook: cached task=$taskId via $source (${encoded.width}x${encoded.height}, ${encoded.bytes.size}B)",
+                )
             }
         }
     }
@@ -220,7 +245,9 @@ internal object TaskSnapshotCaptureHook {
         val name = obj.javaClass.name
         return name == "android.window.TaskSnapshot" ||
             name.endsWith(".TaskSnapshot") ||
-            name.endsWith("\$TaskSnapshot")
+            name.endsWith("\$TaskSnapshot") ||
+            name.endsWith(".ScreenshotHardwareBuffer") ||
+            name.endsWith("\$ScreenshotHardwareBuffer")
     }
 
     private fun readTaskIdFromContainer(target: Any): Int {
@@ -232,10 +259,11 @@ internal object TaskSnapshotCaptureHook {
         val intField = readIntField(target, "mTaskId", "taskId")
         if (intField >= 0) return intField
 
-        if (typeName.contains("Task") || typeName.contains("ChangeInfo")) {
+        if (typeName.contains("Task") || typeName.contains("ChangeInfo") || typeName.contains("WindowContainer")) {
             val methodValue = runCatching {
                 val m = findNoArgMethod(target.javaClass, "getTaskId")
                     ?: findNoArgMethod(target.javaClass, "getTopMostTask")
+                    ?: findNoArgMethod(target.javaClass, "getTask")
                 when (val res = m?.invoke(target)) {
                     is Int -> res
                     else -> if (res != null) readIntField(res, "mTaskId", "taskId") else -1
@@ -311,11 +339,17 @@ internal object TaskSnapshotCaptureHook {
                 }
             current = current.superclass
         }
-        return if (seen.isEmpty()) "(none)" else seen.take(20).joinToString("; ")
+        return if (seen.isEmpty()) "(none)" else seen.take(24).joinToString("; ")
     }
 
     private fun record(store: TaskSnapshotCacheStore, msg: String) {
         store.recordTelemetry(msg)
         XposedBridge.log("$TAG: $msg")
+    }
+
+    private fun recordRuntime(store: TaskSnapshotCacheStore, msg: String) {
+        if (runtimeTelemetryCount.incrementAndGet() <= MAX_RUNTIME_TELEMETRY) {
+            store.recordTelemetry(msg)
+        }
     }
 }

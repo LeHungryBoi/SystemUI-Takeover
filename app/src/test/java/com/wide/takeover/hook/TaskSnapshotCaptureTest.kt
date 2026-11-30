@@ -48,8 +48,10 @@ class TaskSnapshotCaptureTest {
     @Test
     fun captureHook_findsTaskSnapshotFromResultOrArgs() {
         val snapshot = TaskSnapshot()
+        val screenshotBuffer = ScreenshotHardwareBuffer()
         assertSame(snapshot, TaskSnapshotCaptureHook.findTaskSnapshot(snapshot, null))
         assertSame(snapshot, TaskSnapshotCaptureHook.findTaskSnapshot(null, arrayOf(12, snapshot)))
+        assertSame(screenshotBuffer, TaskSnapshotCaptureHook.findTaskSnapshot(screenshotBuffer, null))
         assertNull(TaskSnapshotCaptureHook.findTaskSnapshot(null, arrayOf(12, "other")))
     }
 
@@ -62,4 +64,5 @@ class TaskSnapshotCaptureTest {
     )
 
     private class TaskSnapshot
+    private class ScreenshotHardwareBuffer
 }

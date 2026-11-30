@@ -16,34 +16,45 @@ Tracks tested, failed, and active system APIs for **Takeover** (`com.wide.takeov
 
 | API / Signature | Context | Failure Reason | Evidence |
 |---|---|---|---|
-| `ActivityTaskManagerService.takeTaskSnapshot(int, boolean)` | `system_server` on-demand snapshot capture on Android 17 (SDK 37) | `NoSuchMethodError` — removed in Android 17 when snapshots moved to `TaskSnapshotManager` / `SnapshotManagerService` | `public/assets/aistudio/Takeover-Recent-Diagnostics-20261130-152718_ef85b2f3.txt` |
-| `ActivityTaskManagerService.getTaskSnapshot(int, boolean)` | `system_server` cached snapshot lookup on Android 17 (SDK 37) | `NoSuchMethodError` — removed in Android 17 | `public/assets/aistudio/Takeover-Recent-Diagnostics-20261130-152718_ef85b2f3.txt` |
-| `TaskSnapshot.getSnapshot()` cast to `HardwareBuffer` | Extracting `HardwareBuffer` from `TaskSnapshot` | Returns `GraphicBuffer`, not `HardwareBuffer`; fails cast. Use `TaskSnapshot.getHardwareBuffer()` instead | `TaskSnapshotBridge.kt` |
-| Raw `HardwareBuffer` IPC with `ColorSpace = null` and immediate `buffer.close()` on `HARDWARE` `Bitmap` | Sending `HardwareBuffer` over Binder to `CustomRecentsViewModel` without copying to `ARGB_8888` | Risks HWUI/Compose rendering failures or missing color-space metadata across processes | Replaced by `ARGB_8888` WebP byte IPC (`getTaskSnapshotBytes`) + `ARGB_8888` copy fallback |
-| Closing `snapshot.getHardwareBuffer()` inside a `system_server` capture-time hook | Calling `HardwareBuffer.close()` on a live `TaskSnapshot` during `recordSnapshot` | Closes `system_server`'s own buffer before `SnapshotPersistQueue` persists it; copy to `ARGB_8888` without closing the system buffer | Implemented in `SnapshotImageCodec.copyToArgbBitmap` |
+| `ActivityTaskManagerService.takeTaskSnapshot(int, boolean)` | `system_server` on-demand snapshot capture on Android 17 (SDK 37) | `NoSuchMethodError` — removed in Android 17 when snapshots moved to `TaskSnapshotManager` | `Takeover-Recent-Diagnostics-20261130-152718_ef85b2f3.txt` |
+| `ActivityTaskManagerService.getTaskSnapshot(int, boolean)` | `system_server` cached snapshot lookup on Android 17 (SDK 37) | `NoSuchMethodError` — removed in Android 17 | `Takeover-Recent-Diagnostics-20261130-152718_ef85b2f3.txt` |
+| `com.android.server.wm.SnapshotManagerService` | Class lookup in `system_server` on OnePlus PLR110 (Android 17) | Class does not exist in `system_server` on this build | `Takeover-Recent-Diagnostics-20261130-172418_7f109dc6.txt` |
+| `TaskSnapshotManager.registerTaskSnapshotListener(...)` | Listener registration on `android.window.TaskSnapshotManager` | Method does not exist on `android.window.TaskSnapshotManager` on this build | `Takeover-Recent-Diagnostics-20261130-172418_7f109dc6.txt` |
+| `TaskSnapshotManager.takeTaskSnapshot(taskId, false, false, false)` & `getTaskSnapshot(taskId, -1L, 1)` returning unvalidated `TaskSnapshot` | `TaskSnapshotBridge` v1.0.18 on Android 17 | Both calls returned non-null `android.window.TaskSnapshot` whose `getHardwareBuffer()` was `null`; short-circuiting on `result != null` prevented trying other resolution values, `TaskSnapshotController`, or `getSnapshotFromDisk` | `Takeover-Recent-Diagnostics-20261130-172418_7f109dc6.txt` |
+| `TaskSnapshot.getSnapshot()` cast to `HardwareBuffer` | Extracting `HardwareBuffer` from `TaskSnapshot` | Returns `GraphicBuffer`, not `HardwareBuffer`; fails cast | `TaskSnapshotBridge.kt` |
+| Raw `HardwareBuffer` IPC with `ColorSpace = null` and immediate `buffer.close()` on `HARDWARE` `Bitmap` | Sending `HardwareBuffer` over Binder without copying to `ARGB_8888` | Risks HWUI/Compose rendering failures or missing color-space metadata across processes | Replaced by `ARGB_8888` WebP byte IPC (`getTaskSnapshotBytes`) + `ARGB_8888` copy fallback |
+| Closing `snapshot.getHardwareBuffer()` inside a `system_server` capture-time hook | Calling `HardwareBuffer.close()` on a live `TaskSnapshot` during `recordSnapshot` | Closes `system_server`'s own buffer before `SnapshotPersistQueue` persists it | Avoided in `SnapshotImageCodec.copyToArgbBitmap` |
+
+---
+
+## Discovered Device Signatures (OnePlus PLR110 / Android 17 SDK 37)
+
+Confirmed via runtime reflection in `Takeover-Recent-Diagnostics-20261130-172418_7f109dc6.txt`:
+
+- `com.android.server.wm.TaskSnapshotController`:
+  - `getSnapshot(int, int) -> TaskSnapshot`
+  - `getSnapshot(int, int, int) -> TaskSnapshot`
+  - `getSnapshotFromDisk(int, int, boolean, int) -> TaskSnapshot`
+  - `recordSnapshot(Task) -> void`, `recordSnapshot(Task, Transition$ChangeInfo) -> void`
+  - `getRecordSnapshotSupplier(Task, int) -> AbsAppSnapshotController$SnapshotSupplier`
+  - `createSnapshot(WindowContainer, float, Rect, Builder, boolean) -> ScreenshotHardwareBuffer`
+- `com.android.server.wm.AbsAppSnapshotController`:
+  - `snapshot(WindowContainer) -> TaskSnapshot`, `snapshot(WindowContainer, float) -> TaskSnapshot`, `snapshot(WindowContainer, boolean) -> TaskSnapshot`
+  - `recordSnapshotInner(WindowContainer, boolean, Consumer) -> AbsAppSnapshotController$SnapshotSupplier`
+  - `lambda$recordSnapshotInner$0(WindowContainer, Consumer, TaskSnapshot) -> void`
+- `com.android.server.wm.TaskSnapshotCache`:
+  - `putSnapshot(Task, TaskSnapshot) -> void`, `putSnapshot(WindowContainer, TaskSnapshot) -> void`
+  - `getSnapshot(int, int, int) -> TaskSnapshot`, `getSnapshotFromDisk(int, int, boolean, int) -> TaskSnapshot`
 
 ---
 
 ## Implemented / Active Approaches (Under Verification on Device)
 
-1. **Capture-Time Interception (`TaskSnapshotCaptureHook` + `TaskSnapshotCacheStore`)**:
-   - Hooks `com.android.server.wm.TaskSnapshotController` (`recordSnapshot`, `recordSnapshotInner`, `prepareTaskSnapshot`, `snapshot`), `AbsAppSnapshotController`, `TaskSnapshotCache` / `SnapshotCache` (`putSnapshot`), and `SnapshotManagerService` in `system_server`.
-   - Also attempts `ITaskSnapshotListener` registration via `TaskSnapshotManager.registerTaskSnapshotListener(...)`.
-   - Synchronously copies `HardwareBuffer` + `ColorSpace` to an `ARGB_8888` `Bitmap` and compresses asynchronously to `WEBP_LOSSY` in a 24-entry LRU cache (`TaskSnapshotCacheStore`) before Android 17's `onlyCacheLowResTaskSnapshot` replaces high-res buffers after 5000 ms.
-2. **On-Demand Android 17 Bridge (`TaskSnapshotBridge`)**:
-   - Resolves `ATM.getTaskSnapshotManager()`, `android.window.TaskSnapshotManager.getInstance()`, and `ServiceManager` (`"task_snapshot"`, `"snapshot"`, `"snapshot_manager"`).
-   - Queries `ITaskSnapshotManager.takeTaskSnapshot(...)` / `getTaskSnapshot(...)`, legacy `ATM` overloads, and `WindowManagerService.mTaskSnapshotController` / `mSnapshotController`.
-   - Logs all discovered snapshot method signatures once per session if acquisition fails.
-3. **ColorSpace-Aware Image IPC (`SnapshotImageCodec` + `IRecentsSession.getTaskSnapshotBytes`)**:
-   - Encodes `TaskSnapshot` (`wrapHardwareBuffer(buffer, colorSpace)` -> `Bitmap.Config.ARGB_8888` -> max 1080px `WEBP_LOSSY`) inside `system_server` and serves `byte[]` over `IRecentsSession`, keeping `getTaskSnapshotBuffer(int)` as a fallback.
-
----
-
-## Next Verification Steps on Device
-
-1. Build and install the updated APK, enable **Takeover** for System Framework (`android`) in LSPosed, and reboot.
-2. Switch between 2–3 apps (so `recordSnapshot` fires for background tasks), then trigger **Custom Recents**.
-3. If any cards still show fallback icons instead of screenshots, tap the top-right **Info** button in Custom Recents to export a diagnostics report and check:
-   - `CaptureHook:` lines showing which Android 17 classes/methods were discovered and hooked on the device.
-   - `capture-hook cache keys=` and `RecentTasks: serving task ...` lines.
-   - Any `A17 manager methods:` / `controller snapshot methods:` dumps if on-demand lookup failed.
+1. **Payload-Validated `TaskSnapshotBridge` & `TaskSnapshotController` Fallbacks**:
+   - `TaskSnapshotBridge` no longer short-circuits when `TaskSnapshot.getHardwareBuffer()` is `null`.
+   - Tries `TaskSnapshotManager` + underlying `mService` across resolution candidates (`RESOLUTION_HIGH`, `0`, `1`, `2`), `latestId` (`0L`, `-1L`), and `takeTaskSnapshot` flag combinations.
+   - Falls through to `WindowManagerService.mTaskSnapshotController` (`getSnapshot(int,int,int)`, `getSnapshot(int,int)`, `getSnapshotFromDisk(int,int,boolean,int)`) and live `RootWindowContainer.anyTaskForId` + `controller.snapshot(task)`.
+   - Logs `TaskSnapshotManager` static constants/methods and a full `TaskSnapshot` field/method dump once per session if all attempts fail.
+2. **Capture-Time Interception (`TaskSnapshotCaptureHook` + `TaskSnapshotCacheStore`)**:
+   - Hooks `TaskSnapshotController` (`recordSnapshot`, `createSnapshot`, `lambda$getRecordSnapshotSupplier$0`), `AbsAppSnapshotController` (`recordSnapshotInner`, `prepareTaskSnapshot`, `snapshot`, `createSnapshot`, `lambda$recordSnapshotInner$0`), and `TaskSnapshotCache`/`SnapshotCache` (`putSnapshot`).
+   - Captures `TaskSnapshot` and `ScreenshotHardwareBuffer` into `TaskSnapshotCacheStore` (24-entry LRU) with bounded runtime telemetry so diagnostics show every hit or unreadable-buffer failure.

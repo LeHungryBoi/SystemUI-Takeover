@@ -30,7 +30,7 @@ class TaskSnapshotBridgeTest {
             ): Any {
                 takeCalled = true
                 assertEquals(42, taskId)
-                assertEquals(false, updateCache)
+                assertEquals(true, updateCache)
                 assertEquals(false, lowResolution)
                 assertEquals(false, includeWindowDecorations)
                 return expected
@@ -56,6 +56,7 @@ class TaskSnapshotBridgeTest {
             log = { logs += it },
             serviceManagerLookup = { null },
             resolutionHighProvider = { 1 },
+            snapshotValidator = { true },
         )
 
         assertSame(expected, result)
@@ -93,9 +94,47 @@ class TaskSnapshotBridgeTest {
             log = {},
             serviceManagerLookup = { null },
             resolutionHighProvider = { 1 },
+            snapshotValidator = { true },
         )
 
         assertSame(expected, result)
+    }
+
+    @Test
+    fun android17_emptySnapshotFromManager_fallsThroughToControllerThreeIntSignature() {
+        val emptySnapshot = EmptyStubSnapshot()
+        val validSnapshot = ValidStubSnapshot()
+        val manager = object {
+            @Suppress("unused")
+            fun getTaskSnapshot(taskId: Int, latestId: Long, resolution: Int): Any = emptySnapshot
+        }
+        val controller = object {
+            @Suppress("unused")
+            fun getSnapshot(taskId: Int, userId: Int, resolution: Int): Any? {
+                return if (taskId == 88 && userId == 0 && resolution == 1) validSnapshot else null
+            }
+        }
+        val wm = FakeWindowManager(controller)
+        val atm = object {
+            @Suppress("unused")
+            private val mWindowManager = wm
+
+            @Suppress("unused")
+            fun getTaskSnapshotManager(): Any = manager
+        }
+
+        val result = TaskSnapshotBridge.acquireTaskSnapshot(
+            atm = atm,
+            taskId = 88,
+            userId = 0,
+            forceCapture = false,
+            log = {},
+            serviceManagerLookup = { null },
+            resolutionHighProvider = { 1 },
+            snapshotValidator = { it === validSnapshot },
+        )
+
+        assertSame(validSnapshot, result)
     }
 
     @Test
@@ -115,6 +154,7 @@ class TaskSnapshotBridgeTest {
             log = {},
             serviceManagerLookup = { serviceManagerObj },
             resolutionHighProvider = { 1 },
+            snapshotValidator = { true },
         )
 
         assertSame(expected, result)
@@ -140,6 +180,7 @@ class TaskSnapshotBridgeTest {
             log = {},
             serviceManagerLookup = { null },
             resolutionHighProvider = { 1 },
+            snapshotValidator = { true },
         )
 
         assertSame(expected, result)
@@ -160,6 +201,38 @@ class TaskSnapshotBridgeTest {
             log = {},
             serviceManagerLookup = { null },
             resolutionHighProvider = { 1 },
+            snapshotValidator = { true },
+        )
+
+        assertSame(expected, result)
+    }
+
+    @Test
+    fun wmsTaskSnapshotController_getSnapshotFromDiskFallback_succeeds() {
+        val expected = Any()
+        val controller = object {
+            @Suppress("unused")
+            private fun getSnapshotFromDisk(
+                taskId: Int,
+                userId: Int,
+                isLowResolution: Boolean,
+                resolution: Int,
+            ): Any? {
+                return if (taskId == 64 && userId == 0 && !isLowResolution && resolution == 1) expected else null
+            }
+        }
+        val wm = FakeWindowManager(controller)
+        val atm = FakeAtmWithWm(wm)
+
+        val result = TaskSnapshotBridge.acquireTaskSnapshot(
+            atm = atm,
+            taskId = 64,
+            userId = 0,
+            forceCapture = false,
+            log = {},
+            serviceManagerLookup = { null },
+            resolutionHighProvider = { 1 },
+            snapshotValidator = { true },
         )
 
         assertSame(expected, result)
@@ -181,6 +254,7 @@ class TaskSnapshotBridgeTest {
             log = { logs += it },
             serviceManagerLookup = { null },
             resolutionHighProvider = { 1 },
+            snapshotValidator = { true },
         )
         val second = TaskSnapshotBridge.acquireTaskSnapshot(
             atm = atm,
@@ -190,6 +264,7 @@ class TaskSnapshotBridgeTest {
             log = { logs += it },
             serviceManagerLookup = { null },
             resolutionHighProvider = { 1 },
+            snapshotValidator = { true },
         )
 
         assertNull(first)
@@ -198,6 +273,9 @@ class TaskSnapshotBridgeTest {
         assertEquals(1, methodLogs.size)
         assertTrue(methodLogs.single().contains("customVendorSnapshotQuery(int)"))
     }
+
+    private class EmptyStubSnapshot
+    private class ValidStubSnapshot
 
     private class FakeTaskSnapshotController(private val result: Any) {
         @Suppress("unused")

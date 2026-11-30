@@ -4,6 +4,7 @@ import android.hardware.HardwareBuffer
 import android.os.IBinder
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal object TaskSnapshotBridge {
@@ -30,7 +31,7 @@ internal object TaskSnapshotBridge {
             serviceManagerLookup = serviceManagerLookup,
         )
         if (snapshot == null) {
-            log("RecentTasks: no TaskSnapshot returned for task $taskId")
+            log("RecentTasks: no usable TaskSnapshot returned for task $taskId")
             return null
         }
         return SnapshotImageCodec.encodeTaskSnapshot(snapshot = snapshot, log = log)
@@ -53,7 +54,7 @@ internal object TaskSnapshotBridge {
             serviceManagerLookup = serviceManagerLookup,
         )
         if (snapshot == null) {
-            log("RecentTasks: no TaskSnapshot returned for task $taskId")
+            log("RecentTasks: no usable TaskSnapshot returned for task $taskId")
             return null
         }
 
@@ -68,19 +69,48 @@ internal object TaskSnapshotBridge {
         log: (String) -> Unit,
         serviceManagerLookup: () -> Any? = { defaultTaskSnapshotManagerService() },
         resolutionHighProvider: () -> Int = { resolveResolutionHigh() },
+        snapshotValidator: (Any) -> Boolean = { SnapshotImageCodec.hasUsablePayload(it) },
     ): Any? {
         val failures = mutableListOf<String>()
         val resolutionHigh = resolutionHighProvider()
+        val resolutionCandidates = listOf(resolutionHigh, 0, 1, 2).distinct()
+        var firstEmptySnapshot: Any? = null
 
         val a17Manager = resolveAndroid17SnapshotManager(atm, serviceManagerLookup, failures)
+        val a17BinderService = a17Manager?.let { resolveUnderlyingITaskSnapshotManager(it) }
 
-        fun tryAndroid17Take(): Any? {
-            val manager = a17Manager ?: return null
+        fun recordEmptySnapshot(candidate: Any) {
+            if (firstEmptySnapshot == null) {
+                firstEmptySnapshot = candidate
+            }
+        }
+
+        fun tryAndroid17Take(target: Any, label: String): Any? {
             val candidates = listOf(
                 CallSpec(
                     "takeTaskSnapshot",
                     arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                    arrayOf(taskId, true, false, false),
+                ),
+                CallSpec(
+                    "takeTaskSnapshot",
+                    arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
                     arrayOf(taskId, false, false, false),
+                ),
+                CallSpec(
+                    "takeTaskSnapshot",
+                    arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                    arrayOf(taskId, true, false, true),
+                ),
+                CallSpec(
+                    "takeTaskSnapshot",
+                    arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                    arrayOf(taskId, false, false, true),
+                ),
+                CallSpec(
+                    "takeTaskSnapshot",
+                    arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                    arrayOf(taskId, true, false),
                 ),
                 CallSpec(
                     "takeTaskSnapshot",
@@ -98,39 +128,70 @@ internal object TaskSnapshotBridge {
                     arrayOf(taskId),
                 ),
             )
-            return invokeFirstMatch("Android17 ITaskSnapshotManager", manager, candidates, failures, log, taskId)
+            return invokeFirstMatch(
+                label = label,
+                target = target,
+                candidates = candidates,
+                failures = failures,
+                log = log,
+                taskId = taskId,
+                validator = snapshotValidator,
+                onEmptySnapshot = ::recordEmptySnapshot,
+            )
         }
 
-        fun tryAndroid17Get(): Any? {
-            val manager = a17Manager ?: return null
-            val candidates = listOf(
-                CallSpec(
-                    "getTaskSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Long::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
-                    arrayOf(taskId, -1L, resolutionHigh),
-                ),
-                CallSpec(
-                    "getTaskSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Long::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
-                    arrayOf(taskId, 0L, resolutionHigh),
-                ),
-                CallSpec(
-                    "getTaskSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
-                    arrayOf(taskId, resolutionHigh),
-                ),
-                CallSpec(
-                    "getTaskSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
-                    arrayOf(taskId, false, true),
-                ),
-                CallSpec(
-                    "getTaskSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
-                    arrayOf(taskId, false),
-                ),
+        fun tryAndroid17Get(target: Any, label: String): Any? {
+            val candidates = buildList {
+                for (res in resolutionCandidates) {
+                    add(
+                        CallSpec(
+                            "getTaskSnapshot",
+                            arrayOf(Int::class.javaPrimitiveType!!, Long::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
+                            arrayOf(taskId, 0L, res),
+                        ),
+                    )
+                    add(
+                        CallSpec(
+                            "getTaskSnapshot",
+                            arrayOf(Int::class.javaPrimitiveType!!, Long::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
+                            arrayOf(taskId, -1L, res),
+                        ),
+                    )
+                }
+                for (res in resolutionCandidates) {
+                    add(
+                        CallSpec(
+                            "getTaskSnapshot",
+                            arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
+                            arrayOf(taskId, res),
+                        ),
+                    )
+                }
+                add(
+                    CallSpec(
+                        "getTaskSnapshot",
+                        arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                        arrayOf(taskId, false, true),
+                    ),
+                )
+                add(
+                    CallSpec(
+                        "getTaskSnapshot",
+                        arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                        arrayOf(taskId, false),
+                    ),
+                )
+            }
+            return invokeFirstMatch(
+                label = label,
+                target = target,
+                candidates = candidates,
+                failures = failures,
+                log = log,
+                taskId = taskId,
+                validator = snapshotValidator,
+                onEmptySnapshot = ::recordEmptySnapshot,
             )
-            return invokeFirstMatch("Android17 ITaskSnapshotManager", manager, candidates, failures, log, taskId)
         }
 
         fun tryLegacyAtmTake(): Any? {
@@ -146,7 +207,7 @@ internal object TaskSnapshotBridge {
                     arrayOf(taskId, false, false),
                 ),
             )
-            return invokeFirstMatch("Legacy ATM", atm, candidates, failures, log, taskId)
+            return invokeFirstMatch("Legacy ATM", atm, candidates, failures, log, taskId, snapshotValidator, ::recordEmptySnapshot)
         }
 
         fun tryLegacyAtmGet(): Any? {
@@ -167,73 +228,143 @@ internal object TaskSnapshotBridge {
                     arrayOf(taskId, 0L, resolutionHigh),
                 ),
             )
-            return invokeFirstMatch("Legacy ATM", atm, candidates, failures, log, taskId)
+            return invokeFirstMatch("Legacy ATM", atm, candidates, failures, log, taskId, snapshotValidator, ::recordEmptySnapshot)
         }
 
         val controller = resolveTaskSnapshotController(atm)
         fun tryControllerGet(): Any? {
             val tsc = controller ?: return null
+            val candidates = buildList {
+                // Legacy AOSP 4-arg and 3-arg signatures
+                add(
+                    CallSpec(
+                        "getSnapshot",
+                        arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                        arrayOf(taskId, userId, true, false),
+                    ),
+                )
+                add(
+                    CallSpec(
+                        "getSnapshot",
+                        arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
+                        arrayOf(taskId, userId, true, resolutionHigh),
+                    ),
+                )
+                add(
+                    CallSpec(
+                        "getSnapshot",
+                        arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                        arrayOf(taskId, userId, true),
+                    ),
+                )
+                // Android 17 TaskSnapshotController signatures: getSnapshot(taskId, userId, resolution) & getSnapshot(taskId, userId)
+                for (res in resolutionCandidates) {
+                    add(
+                        CallSpec(
+                            "getSnapshot",
+                            arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
+                            arrayOf(taskId, userId, res),
+                        ),
+                    )
+                }
+                add(
+                    CallSpec(
+                        "getSnapshot",
+                        arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
+                        arrayOf(taskId, userId),
+                    ),
+                )
+                add(
+                    CallSpec(
+                        "getSnapshot",
+                        arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                        arrayOf(taskId, false),
+                    ),
+                )
+                // Android 17 disk restore fallback: getSnapshotFromDisk(taskId, userId, isLowResolution, resolution)
+                for (res in resolutionCandidates) {
+                    add(
+                        CallSpec(
+                            "getSnapshotFromDisk",
+                            arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
+                            arrayOf(taskId, userId, false, res),
+                        ),
+                    )
+                }
+            }
+            return invokeFirstMatch("WMS TaskSnapshotController", tsc, candidates, failures, log, taskId, snapshotValidator, ::recordEmptySnapshot)
+        }
+
+        fun tryDirectTaskCapture(): Any? {
+            val tsc = controller ?: return null
+            val task = resolveWindowContainerTask(atm, taskId) ?: return null
+            val wcClass = findWindowContainerClass(task.javaClass) ?: task.javaClass
             val candidates = listOf(
                 CallSpec(
-                    "getSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
-                    arrayOf(taskId, userId, true, false),
+                    "snapshot",
+                    arrayOf(wcClass),
+                    arrayOf(task),
                 ),
                 CallSpec(
-                    "getSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
-                    arrayOf(taskId, userId, true, resolutionHigh),
+                    "snapshot",
+                    arrayOf(wcClass, Float::class.javaPrimitiveType!!),
+                    arrayOf(task, 1.0f),
                 ),
                 CallSpec(
-                    "getSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
-                    arrayOf(taskId, userId, true),
-                ),
-                CallSpec(
-                    "getSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
-                    arrayOf(taskId, false),
-                ),
-                CallSpec(
-                    "getSnapshot",
-                    arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
-                    arrayOf(taskId, resolutionHigh),
+                    "snapshot",
+                    arrayOf(wcClass, Boolean::class.javaPrimitiveType!!),
+                    arrayOf(task, false),
                 ),
             )
-            return invokeFirstMatch("WMS TaskSnapshotController", tsc, candidates, failures, log, taskId)
+            return invokeFirstMatch("WMS Direct Task Capture", tsc, candidates, failures, log, taskId, snapshotValidator, ::recordEmptySnapshot)
         }
 
         if (a17Manager != null) {
             if (forceCapture) {
-                tryAndroid17Take()?.let { return it }
-                tryAndroid17Get()?.let { return it }
+                tryAndroid17Take(a17Manager, "Android17 TaskSnapshotManager")?.let { return it }
+                a17BinderService?.let { tryAndroid17Take(it, "Android17 ITaskSnapshotManager")?.let { res -> return res } }
+                tryAndroid17Get(a17Manager, "Android17 TaskSnapshotManager")?.let { return it }
+                a17BinderService?.let { tryAndroid17Get(it, "Android17 ITaskSnapshotManager")?.let { res -> return res } }
             } else {
-                tryAndroid17Get()?.let { return it }
-                tryAndroid17Take()?.let { return it }
+                tryAndroid17Get(a17Manager, "Android17 TaskSnapshotManager")?.let { return it }
+                a17BinderService?.let { tryAndroid17Get(it, "Android17 ITaskSnapshotManager")?.let { res -> return res } }
+                tryAndroid17Take(a17Manager, "Android17 TaskSnapshotManager")?.let { return it }
+                a17BinderService?.let { tryAndroid17Take(it, "Android17 ITaskSnapshotManager")?.let { res -> return res } }
             }
         }
 
         if (forceCapture) {
+            tryDirectTaskCapture()?.let { return it }
             tryLegacyAtmTake()?.let { return it }
             tryLegacyAtmGet()?.let { return it }
+            tryControllerGet()?.let { return it }
         } else {
+            tryControllerGet()?.let { return it }
             tryLegacyAtmGet()?.let { return it }
             tryLegacyAtmTake()?.let { return it }
+            tryDirectTaskCapture()?.let { return it }
         }
-
-        tryControllerGet()?.let { return it }
 
         log(
             "RecentTasks: snapshot acquisition failed for task $taskId; " +
                 "ATM type=${atm.javaClass.name}; " +
                 "A17 manager=${a17Manager?.javaClass?.name ?: "null"}; " +
                 "controller=${controller?.javaClass?.name ?: "null"}; " +
-                "failures=${failures.joinToString(" | ")}",
+                "failures=${failures.take(20).joinToString(" | ")}",
         )
         if (loggedSignaturesThisSession.compareAndSet(false, true)) {
             log("RecentTasks: ATM snapshot methods: ${describeSnapshotMethods(atm)}")
-            a17Manager?.let { log("RecentTasks: A17 manager methods: ${describeSnapshotMethods(it)}") }
+            a17Manager?.let {
+                log("RecentTasks: A17 manager methods: ${describeSnapshotMethods(it)}")
+                log("RecentTasks: A17 manager constants: ${describeStaticIntConstants(it.javaClass)}")
+            }
+            a17BinderService?.let {
+                log("RecentTasks: A17 binder methods: ${describeSnapshotMethods(it)}")
+            }
             controller?.let { log("RecentTasks: controller snapshot methods: ${describeSnapshotMethods(it)}") }
+            firstEmptySnapshot?.let {
+                log("RecentTasks: sample empty snapshot dump: ${SnapshotImageCodec.describeSnapshotObject(it)}")
+            }
         }
         return null
     }
@@ -244,20 +375,21 @@ internal object TaskSnapshotBridge {
         log: (String) -> Unit,
     ): HardwareBuffer? {
         return try {
+            val quiet = SnapshotImageCodec.extractHardwareBufferQuiet(snapshot)
+            if (quiet != null) return quiet
+
             val method = findMethod(snapshot.javaClass, "getHardwareBuffer")
                 ?: throw NoSuchMethodError("${snapshot.javaClass.name}#getHardwareBuffer()")
             val buffer = method.invoke(snapshot) as? HardwareBuffer
             if (buffer == null) {
                 log(
                     "RecentTasks: TaskSnapshot for $taskId returned no HardwareBuffer " +
-                        "(snapshotType=${snapshot.javaClass.name})",
+                        "(${SnapshotImageCodec.describeSnapshotObject(snapshot)})",
                 )
             }
             buffer
         } catch (t: Throwable) {
             val root = unwrapReflectionError(t)
-            // TaskSnapshot.getSnapshot() returns GraphicBuffer, not HardwareBuffer. Do not
-            // cast it as a HardwareBuffer; getHardwareBuffer() is the correct API.
             log(
                 "RecentTasks: getHardwareBuffer() failed for task $taskId: " +
                     "${root.javaClass.simpleName}: ${root.message}",
@@ -303,10 +435,47 @@ internal object TaskSnapshotBridge {
         }
     }
 
+    private fun resolveUnderlyingITaskSnapshotManager(manager: Any): Any? {
+        for (fieldName in listOf("mService", "sService", "mTaskSnapshotManagerService")) {
+            val value = readField(manager, fieldName)
+            if (value != null && value !== manager) return value
+        }
+        return null
+    }
+
     private fun resolveTaskSnapshotController(atm: Any): Any? {
         val wm = readField(atm, "mWindowManager") ?: return null
         return readField(wm, "mTaskSnapshotController")
             ?: readField(wm, "mSnapshotController")
+    }
+
+    private fun resolveWindowContainerTask(atm: Any, taskId: Int): Any? {
+        val root = readField(atm, "mRootWindowContainer") ?: return null
+        runCatching {
+            val m1 = findMethod(root.javaClass, "anyTaskForId", Int::class.javaPrimitiveType!!)
+            if (m1 != null) return m1.invoke(root, taskId)
+        }
+        runCatching {
+            val m2 = findMethod(
+                root.javaClass,
+                "anyTaskForId",
+                Int::class.javaPrimitiveType!!,
+                Int::class.javaPrimitiveType!!,
+            )
+            if (m2 != null) return m2.invoke(root, taskId, 1)
+        }
+        return null
+    }
+
+    private fun findWindowContainerClass(startClass: Class<*>): Class<*>? {
+        var current: Class<*>? = startClass
+        while (current != null && current != Any::class.java) {
+            if (current.name == "com.android.server.wm.WindowContainer") {
+                return current
+            }
+            current = current.superclass
+        }
+        return null
     }
 
     private fun defaultTaskSnapshotManagerService(): Any? {
@@ -338,9 +507,15 @@ internal object TaskSnapshotBridge {
                 false,
                 ClassLoader.getSystemClassLoader(),
             )
-            val field = cls.getDeclaredField("RESOLUTION_HIGH")
-            field.isAccessible = true
-            field.getInt(null)
+            for (name in listOf("RESOLUTION_HIGH", "RESOLUTION_FULL", "SNAPSHOT_RESOLUTION_HIGH")) {
+                val value = runCatching {
+                    val field = cls.getDeclaredField(name)
+                    field.isAccessible = true
+                    field.getInt(null)
+                }.getOrNull()
+                if (value != null) return value
+            }
+            1
         }.getOrDefault(1)
     }
 
@@ -349,7 +524,7 @@ internal object TaskSnapshotBridge {
         val paramTypes: Array<Class<*>>,
         val args: Array<Any?>,
     ) {
-        fun signature(): String = "$methodName(${paramTypes.joinToString(",") { it.simpleName }})"
+        fun signature(): String = "$methodName(${paramTypes.joinToString(",") { it.simpleName }})[${args.drop(1).joinToString(",")}]"
     }
 
     private fun invokeFirstMatch(
@@ -359,6 +534,8 @@ internal object TaskSnapshotBridge {
         failures: MutableList<String>,
         log: (String) -> Unit,
         taskId: Int,
+        validator: (Any) -> Boolean,
+        onEmptySnapshot: (Any) -> Unit,
     ): Any? {
         for (spec in candidates) {
             val method = findMethod(target.javaClass, spec.methodName, *spec.paramTypes)
@@ -369,10 +546,15 @@ internal object TaskSnapshotBridge {
             try {
                 val result = method.invoke(target, *spec.args)
                 if (result != null) {
-                    log("RecentTasks: acquired task $taskId via $label.${spec.signature()}")
-                    return result
+                    if (validator(result)) {
+                        log("RecentTasks: acquired task $taskId via $label.${spec.signature()}")
+                        return result
+                    }
+                    onEmptySnapshot(result)
+                    failures += "$label.${spec.signature()} returned empty payload"
+                } else {
+                    failures += "$label.${spec.signature()} returned null"
                 }
-                failures += "$label.${spec.signature()} returned null"
             } catch (t: Throwable) {
                 val root = unwrapReflectionError(t)
                 failures += "$label.${spec.signature()}: ${root.javaClass.simpleName}: ${root.message}"
@@ -427,7 +609,11 @@ internal object TaskSnapshotBridge {
         var current: Class<*>? = target.javaClass
         while (current != null && current != Any::class.java) {
             current.declaredMethods
-                .filter { it.name.contains("snapshot", ignoreCase = true) }
+                .filter { !it.isSynthetic }
+                .filter {
+                    it.name.contains("snapshot", ignoreCase = true) ||
+                        target.javaClass.name.contains("TaskSnapshotManager")
+                }
                 .forEach { method ->
                     val params = method.parameterTypes.joinToString(",") { it.simpleName }
                     seen += "${method.name}($params)->${method.returnType.simpleName}"
@@ -435,5 +621,26 @@ internal object TaskSnapshotBridge {
             current = current.superclass
         }
         return if (seen.isEmpty()) "(none)" else seen.joinToString("; ")
+    }
+
+    private fun describeStaticIntConstants(cls: Class<*>): String {
+        val seen = linkedSetOf<String>()
+        var current: Class<*>? = cls
+        while (current != null && current != Any::class.java) {
+            current.declaredFields
+                .filter {
+                    Modifier.isStatic(it.modifiers) &&
+                        (it.type == Int::class.javaPrimitiveType || it.type == Long::class.javaPrimitiveType)
+                }
+                .forEach { f ->
+                    val value = runCatching {
+                        f.isAccessible = true
+                        f.get(null)
+                    }.getOrNull()
+                    seen += "${f.name}=$value"
+                }
+            current = current.superclass
+        }
+        return if (seen.isEmpty()) "(none)" else seen.joinToString(", ")
     }
 }

@@ -108,6 +108,7 @@ fun CustomRecentsScreen(
     onDismissTask: (RecentTaskItem) -> Unit,
     onClearAll: () -> Unit,
     onToggleViewMode: () -> Unit,
+    onExportDiagnostics: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -185,6 +186,7 @@ fun CustomRecentsScreen(
                         onClearAll()
                     }
                 },
+                onExportDiagnostics = onExportDiagnostics,
             )
 
             Box(
@@ -330,6 +332,7 @@ private fun RecentsTopHud(
     isClearing: Boolean,
     onToggleViewMode: () -> Unit,
     onClearAll: () -> Unit,
+    onExportDiagnostics: () -> Unit,
 ) {
     val colors = LocalEdgeXColors.current
     Row(
@@ -437,6 +440,26 @@ private fun RecentsTopHud(
                             fontWeight = FontWeight.Bold,
                         )
                     }
+                }
+            }
+
+            Surface(
+                onClick = onExportDiagnostics,
+                shape = CircleShape,
+                color = ObsidianSurfacePill,
+                border = BorderStroke(1.dp, ObsidianBorder),
+                modifier = Modifier
+                    .size(44.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("recents_export_diagnostics"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(EdgeXIcons.Info),
+                        contentDescription = stringResource(R.string.recents_export_diagnostics),
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }

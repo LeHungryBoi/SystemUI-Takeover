@@ -27,13 +27,14 @@ internal object RecentTasksController {
     private val preCapturedSnapshots = ConcurrentHashMap<Int, HardwareBuffer>()
 
     fun openCustomRecents(context: Context, log: (String) -> Unit) {
+        val diagnosticLog = RecentTasksDiagnostics.beginSession(context, log)
         try {
-            val atm = resolveActivityTaskManagerService(log)
+            val atm = resolveActivityTaskManagerService(diagnosticLog)
             if (atm == null) {
-                log("RecentTasks: IActivityTaskManager is unavailable")
+                diagnosticLog("RecentTasks: IActivityTaskManager is unavailable")
             }
-            val tasks = queryRecentTasks(context, atm, log)
-            log("RecentTasks: loaded ${tasks.size} task(s)")
+            val tasks = queryRecentTasks(context, atm, diagnosticLog)
+            diagnosticLog("RecentTasks: loaded ${tasks.size} task(s)")
 
             clearPreCapturedSnapshots()
             tasks.firstOrNull()?.let { topTask ->
@@ -42,19 +43,19 @@ internal object RecentTasksController {
                         atm,
                         topTask.taskId,
                         forceCapture = true,
-                        log = log,
+                        log = diagnosticLog,
                     )
                     if (buffer != null) {
                         preCapturedSnapshots[topTask.taskId] = buffer
-                        log("RecentTasks: pre-captured current task ${topTask.taskId}")
+                        diagnosticLog("RecentTasks: pre-captured current task ${topTask.taskId}")
                     } else {
-                        log("RecentTasks: current task ${topTask.taskId} has no snapshot buffer")
+                        diagnosticLog("RecentTasks: current task ${topTask.taskId} has no snapshot buffer")
                     }
                 }
             }
 
-            val allowedUid = resolveAppUid(context, log)
-            val session = createSession(context, atm, tasks.map { it.taskId }, allowedUid, log)
+            val allowedUid = resolveAppUid(context, diagnosticLog)
+            val session = createSession(context, atm, tasks.map { it.taskId }, allowedUid, diagnosticLog)
 
             val sessionBundle = Bundle().apply {
                 putBinder(EXTRA_SESSION_BINDER, session.asBinder())
@@ -75,7 +76,10 @@ internal object RecentTasksController {
             }
             context.startActivity(intent)
         } catch (t: Throwable) {
-            log("openCustomRecents failed: ${t.message}")
+            diagnosticLog(
+                "openCustomRecents failed: ${t.javaClass.simpleName}: ${t.message}\n" +
+                    t.stackTraceToString().take(8_000),
+            )
         }
     }
 
@@ -171,15 +175,26 @@ internal object RecentTasksController {
                     runCatching {
                         val removed = XposedHelpers.callMethod(atm, "removeTask", id) as? Boolean
                         if (removed != false) count++
+                    }.onFailure {
+                        log("RecentTasks: removeTask($id) failed: ${it.javaClass.simpleName}: ${it.message}")
                     }
                 }
+                log("RecentTasks: clearAllTasks removed $count of ${targetIds.size} task(s)")
                 count
             } catch (t: Throwable) {
-                log("clearAllTasks failed: ${t.message}")
+                log("clearAllTasks failed: ${t.javaClass.simpleName}: ${t.message}")
                 0
             } finally {
                 Binder.restoreCallingIdentity(token)
             }
+        }
+
+        override fun getDiagnosticsReport(): String {
+            if (!isAllowedCaller(context, allowedUid, "getDiagnosticsReport", log)) {
+                return "Access denied: caller UID is not the Takeover app."
+            }
+            RecentTasksDiagnostics.record("Diagnostics report requested by app UID=${Binder.getCallingUid()}")
+            return RecentTasksDiagnostics.dump()
         }
     }
 

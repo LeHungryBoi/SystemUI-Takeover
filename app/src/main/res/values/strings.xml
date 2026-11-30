@@ -699,4 +699,7 @@
     <string name="recents_empty_subtitle">Swipe up on any card to close it, or return when apps are open.</string>
     <string name="recents_done">Done</string>
     <string name="recents_swipe_hint">Swipe up to close · Tap to switch</string>
+    <string name="recents_export_diagnostics">Export debug report</string>
+    <string name="recents_export_success">Diagnostic report exported.</string>
+    <string name="recents_export_failed">Could not export report: %s</string>
 </resources>

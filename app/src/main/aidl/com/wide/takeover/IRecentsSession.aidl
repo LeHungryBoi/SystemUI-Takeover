@@ -7,4 +7,5 @@ interface IRecentsSession {
     boolean switchToTask(int taskId);
     boolean removeTask(int taskId);
     int clearAllTasks();
+    String getDiagnosticsReport();
 }

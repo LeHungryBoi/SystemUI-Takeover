@@ -33,6 +33,8 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
     - `switchToTask(taskId: Int): Boolean`: restores the actual task through `IActivityTaskManager.startActivityFromRecents(taskId, Bundle())`; non-negative ActivityManager start results are treated as success. If that method is unavailable or fails, `moveTaskToFront` is used only as a fallback and success is verified against the top running task.
     - `removeTask(taskId: Int): Boolean`
     - `clearAllTasks(): Int`
+    - `getDiagnosticsReport(): String`: returns the bounded in-memory `system_server` Recent backend log to the verified app caller.
+  - App process (`CustomRecentsViewModel`): collects Binder, Snapshot, HardwareBuffer, Bitmap, and task-switch events. The Recent UI export action merges this with the backend report and writes a text file through Android's Storage Access Framework only after the user chooses a destination.
   - App process (`AppActionExecutor`): dispatches `HookConfigSnapshot.ACTION_EXECUTE_ACTION` (`"custom_recents"`) to `system_server` (with direct `CustomRecentsActivity` launch fallback) and `500L` ms step settle duration.
 
 ## Cross-Process Sync & Isolated Paths

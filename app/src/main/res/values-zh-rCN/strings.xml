@@ -698,4 +698,7 @@
     <string name="recents_empty_subtitle">上滑卡片可关闭单个任务，点击图标或卡片可切换应用。</string>
     <string name="recents_done">完成</string>
     <string name="recents_swipe_hint">上滑关闭 · 点击切换</string>
+    <string name="recents_export_diagnostics">导出调试报告</string>
+    <string name="recents_export_success">诊断报告已导出。</string>
+    <string name="recents_export_failed">导出报告失败：%s</string>
 </resources>

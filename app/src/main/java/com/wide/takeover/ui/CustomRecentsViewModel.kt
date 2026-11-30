@@ -4,7 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
-import android.util.Log
+import com.wide.takeover.diagnostics.RecentDiagnostics
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -47,7 +47,11 @@ class CustomRecentsViewModel : ViewModel() {
 
     fun loadFromIntent(intent: Intent?, packageManager: PackageManager) {
         loadJob?.cancel()
-        if (intent == null) return
+        if (intent == null) {
+            RecentDiagnostics.warning("loadFromIntent received a null Intent")
+            return
+        }
+        RecentDiagnostics.beginSession()
 
         val tasks: List<RecentTaskItem> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra(
@@ -63,8 +67,7 @@ class CustomRecentsViewModel : ViewModel() {
             ?.getBinder(RecentTasksController.EXTRA_SESSION_BINDER)
         val activeSession = binder?.let { IRecentsSession.Stub.asInterface(it) }
         session = activeSession
-        Log.i(
-            "CustomRecents",
+        RecentDiagnostics.info(
             "Loaded ${tasks.size} task(s); sessionBinderPresent=${binder != null}; " +
                 "sessionAlive=${binder?.isBinderAlive == true}; uid=${android.os.Process.myUid()}",
         )
@@ -93,25 +96,24 @@ class CustomRecentsViewModel : ViewModel() {
             }
 
             val boundSession = activeSession ?: run {
-                Log.e("CustomRecents", "Cannot load snapshots: IRecentsSession Binder is missing")
+                RecentDiagnostics.error("Cannot load snapshots: IRecentsSession Binder is missing")
                 return@launch
             }
             for (task in tasks) {
                 val thumbnail = try {
                     val buffer = boundSession.getTaskSnapshotBuffer(task.taskId)
                     if (buffer == null) {
-                        Log.w("CustomRecents", "No snapshot HardwareBuffer for task ${task.taskId} (${task.packageName})")
+                        RecentDiagnostics.warning("No snapshot HardwareBuffer for task ${task.taskId} (${task.packageName})")
                         null
                     } else {
                         try {
-                            Log.d(
-                                "CustomRecents",
+                            RecentDiagnostics.debug(
                                 "Received task ${task.taskId} buffer: ${buffer.width}x${buffer.height}, " +
                                     "format=${buffer.format}, usage=0x${buffer.usage.toString(16)}",
                             )
                             val bitmap = Bitmap.wrapHardwareBuffer(buffer, null)
                             if (bitmap == null) {
-                                Log.e("CustomRecents", "Bitmap.wrapHardwareBuffer returned null for task ${task.taskId}")
+                                RecentDiagnostics.error("Bitmap.wrapHardwareBuffer returned null for task ${task.taskId}")
                             }
                             bitmap?.asImageBitmap()
                         } finally {
@@ -119,8 +121,7 @@ class CustomRecentsViewModel : ViewModel() {
                         }
                     }
                 } catch (t: Throwable) {
-                    Log.e(
-                        "CustomRecents",
+                    RecentDiagnostics.error(
                         "Snapshot conversion failed for task ${task.taskId} (${task.packageName})",
                         t,
                     )
@@ -132,6 +133,22 @@ class CustomRecentsViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    fun createDiagnosticsReport(context: android.content.Context): String {
+        RecentDiagnostics.info("User requested a diagnostics export")
+        val backendReport = try {
+            val activeSession = session
+            if (activeSession == null) {
+                "No active IRecentsSession Binder is available."
+            } else {
+                activeSession.getDiagnosticsReport()
+            }
+        } catch (t: Throwable) {
+            RecentDiagnostics.error("Could not fetch system_server diagnostics over Binder", t)
+            "Binder diagnostics request failed: ${t.javaClass.name}: ${t.message}"
+        }
+        return RecentDiagnostics.buildReport(context, backendReport)
     }
 
     fun toggleViewMode() {
@@ -154,7 +171,7 @@ class CustomRecentsViewModel : ViewModel() {
             val switched = try {
                 session?.switchToTask(task.taskId) == true
             } catch (t: Throwable) {
-                Log.e("CustomRecents", "Task ${task.taskId} switch Binder call failed", t)
+                RecentDiagnostics.error("Task ${task.taskId} switch Binder call failed", t)
                 false
             }
 
@@ -165,7 +182,7 @@ class CustomRecentsViewModel : ViewModel() {
                     // Do not launch the package's launcher activity here. That creates a new
                     // app entry point instead of restoring the selected Recent Task and masks
                     // failures in the privileged task-switching backend.
-                    Log.e("CustomRecents", "Task ${task.taskId} could not be restored; keeping Recents open")
+                    RecentDiagnostics.error("Task ${task.taskId} could not be restored; keeping Recents open")
                 }
             }
         }
@@ -178,9 +195,13 @@ class CustomRecentsViewModel : ViewModel() {
                 thumbnails = current.thumbnails - task.taskId,
             )
         }
-        val activeSession = session ?: return
+        val activeSession = session ?: run {
+            RecentDiagnostics.warning("Cannot dismiss task ${task.taskId}: session Binder is missing")
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { activeSession.removeTask(task.taskId) }
+                .onFailure { RecentDiagnostics.error("removeTask(${task.taskId}) Binder call failed", it) }
         }
     }
 
@@ -191,6 +212,7 @@ class CustomRecentsViewModel : ViewModel() {
         val activeSession = session
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { activeSession?.clearAllTasks() }
+                .onFailure { RecentDiagnostics.error("clearAllTasks Binder call failed", it) }
             withContext(Dispatchers.Main) {
                 _uiState.update { it.copy(tasks = emptyList(), thumbnails = emptyMap(), isClearingAll = false) }
                 onComplete()

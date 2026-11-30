@@ -39,8 +39,6 @@ class CustomRecentsActivity : ComponentActivity() {
                     onSwitchTask = { task ->
                         viewModel.switchToTask(
                             task = task,
-                            packageManager = packageManager,
-                            launchFallback = { startActivity(it) },
                             onComplete = { finishAndNoAnim() },
                         )
                     },

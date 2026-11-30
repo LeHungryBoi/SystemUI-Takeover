@@ -148,46 +148,23 @@ class CustomRecentsViewModel : ViewModel() {
 
     fun switchToTask(
         task: RecentTaskItem,
-        packageManager: PackageManager,
-        launchFallback: (Intent) -> Unit,
         onComplete: () -> Unit,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            val activeSession = session
             val switched = try {
-                activeSession?.switchToTask(task.taskId) == true
+                session?.switchToTask(task.taskId) == true
             } catch (t: Throwable) {
                 Log.e("CustomRecents", "Task ${task.taskId} switch Binder call failed", t)
                 false
             }
 
-            var completed = switched
-            if (!switched) {
-                Log.w("CustomRecents", "System task restore failed for ${task.taskId}; trying package launch fallback")
-                val launchIntent = runCatching {
-                    packageManager.getLaunchIntentForPackage(task.packageName)?.apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                }.onFailure {
-                    Log.e("CustomRecents", "Could not resolve launch intent for ${task.packageName}", it)
-                }.getOrNull()
-
-                if (launchIntent != null) {
-                    completed = withContext(Dispatchers.Main) {
-                        runCatching {
-                            launchFallback(launchIntent)
-                            true
-                        }.onFailure {
-                            Log.e("CustomRecents", "Package launch fallback failed for ${task.packageName}", it)
-                        }.getOrDefault(false)
-                    }
-                }
-            }
-
             withContext(Dispatchers.Main) {
-                if (completed) {
+                if (switched) {
                     onComplete()
                 } else {
+                    // Do not launch the package's launcher activity here. That creates a new
+                    // app entry point instead of restoring the selected Recent Task and masks
+                    // failures in the privileged task-switching backend.
                     Log.e("CustomRecents", "Task ${task.taskId} could not be restored; keeping Recents open")
                 }
             }

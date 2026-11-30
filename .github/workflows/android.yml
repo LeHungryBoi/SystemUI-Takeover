@@ -19,6 +19,56 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # Keep the debug signing key stable between runs so users can install
+      # newer APKs over older ones. The cache is scoped by branch; main builds
+      # therefore keep one signing key across releases.
+      - name: Restore debug signing keystore
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: android-debug-keystore-v1-${{ runner.os }}
+
+      - name: Prepare debug signing keystore
+        shell: bash
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+
+          # Discard an invalid cached key instead of failing later in Gradle.
+          if [[ -s debug.keystore ]] && ! keytool -list \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey >/dev/null 2>&1; then
+            echo "::warning::Cached debug keystore is invalid; generating a replacement."
+            rm -f debug.keystore
+          fi
+
+          if [[ ! -s debug.keystore ]]; then
+            if [[ -n "${DEBUG_KEYSTORE_BASE64:-}" ]]; then
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+            elif [[ -f debug.keystore.base64 ]]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+            else
+              # A debug key is not a production signing credential. Generate
+              # one on the first run; actions/cache preserves it for later runs.
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+          # Match the signing configuration in app/build.gradle.kts.
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null
+          chmod +x gradlew
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

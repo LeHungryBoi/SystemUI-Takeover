@@ -1,22 +1,27 @@
 # Architecture
 
-CuM is a small LSPosed/Xposed module with a companion Android app.
+Takeover (`com.wide.takeover`) is an LSPosed/Xposed gesture launcher built on EdgeX's multi-zone input interception engine and Jetpack Compose settings suite, paired with a full-screen Compose takeover destination (`DummyTakeoverActivity`).
 
 ## Runtime split
 
-- App process: MainActivity requests overlay permission and starts FloatingControlService. The service owns the floating button and its one-item control panel.
-- Shared configuration: GestureConfigStore stores intercept_system_gesture in device-protected app storage. It makes the config file readable by system_server; the hook reads it only when a new touch stream begins.
-- System process: MainHook loads only in package android. InputFilterInstaller hooks InputManagerService.filterInputEvent, activates the native InputFilter path, and registers a pass-through IInputFilter only when no other filter is present.
-- Gesture logic: BottomSwipeRecognizer consumes touch streams that start within 84 dp of the bottom edge. A predominantly upward movement of at least 72 dp opens the dummy screen once.
-- Prototype destination: DummyRecentActivity displays static sample cards. It does not query, launch, or manage real recent tasks.
+- **App process (`com.wide.takeover`)**:
+  - `App` initializes root shell defaults via `libsu`.
+  - `MainActivity` hosts `EdgeXApp` (Jetpack Compose navigation across Home, Gestures, Freezer, Keys, Pie, Custom Panel, Side Bars, Multi-Actions, Theme, Edge Lighting, Fluid Effect, Supporter Extras, and About).
+  - `TakeoverBootstrap` performs a one-time, flag-guarded initialization on first launch (`has_bootstrapped_takeover`), enabling global gestures (`gestures_enabled = true`), the `bottom` edge zone (`zone_enabled_bottom = true`), and binding `bottom_swipe_up` to `dummy_takeover` before `MainActivity` syncs runtime enable flags and broadcasts the snapshot.
+  - `DummyTakeoverActivity` (`singleTask`, `excludeFromRecents="true"`, `exported="true"`) renders an edge-to-edge full-screen crimson Jetpack Compose screen with Back/Dismiss handling and a direct shortcut into `MainActivity`.
+  - `ConfigStore` persists UI settings as string-typed `SharedPreferences`, derives zone/key runtime enable flags, writes a device-protected snapshot file (`HookConfigSnapshot`), and broadcasts incremental diffs to `system_server`.
+  - `ShellExecutorService` and `KeystoreVerifierService` expose AIDL interfaces for privileged shell action execution and device keystore verification.
+
+- **System process (`system_server` Xposed hook)**:
+  - `app/src/main/assets/xposed_init` registers `com.wide.takeover.hook.MainHook` for the `android` system framework scope.
+  - `MainHook` hooks `InputManagerService` (`filterInputEvent`, `interceptKeyBeforeQueueing`, `interceptKeyBeforeDispatching`, `setInputFilter`, `start`), maintains the native `InputFilter` path, initializes `ModuleRes` and `ScrollHook`, and forwards events to `GestureManager`.
+  - `GestureManager`, `EdgeGestureDetector`, `GestureZoneGeometryCalculator`, and `KeyManager` evaluate all 16 edge zones, directional swipes, taps, sub-gestures, gesture pointer, pie triggers, and hardware keys against lockscreen/game-mode/trigger policies.
+  - `GestureActionDispatcher` executes system actions, panels (`PanelOverlayManager`, `QuickSettingsPanelManager`, `DrawerManager`, `PieManager`), queued multi-action/condition flows (`ActionQueueCoordinator`), and launches `com.wide.takeover.ui.DummyTakeoverActivity` when dispatching `dummy_takeover`.
+  - `HookConfigRepository` receives live config broadcasts and reads/writes `/data/system/takeover/hook_config.properties` (with device-protected storage fallback).
 
 ## Build and runtime requirements
 
-- Android 15+ (minSdk 35), compile/target SDK 36.
-- Xposed-compatible framework with API 82+, with CuM enabled in the android / System Framework scope.
-- Grant the app permission to display over other apps, then start the floating button.
-- Enable Intercept system gesture in the floating control panel to consume bottom-edge touch streams and open the dummy Recents screen.
-
-## EdgeX reference
-
-The InputFilter activation and pass-through proxy follow the implementation in references/EdgeX/app/src/main/java/com/fan/edgex/hook/MainHook.kt. EdgeX is GPL-3.0; the reused bootstrap is identified in source comments and the project license is preserved.
+- Package & `applicationId`: `com.wide.takeover`
+- Android 15+ (`minSdk = 35`), `compileSdk = 36`, `targetSdk = 36`
+- Xposed API 82+ (`compileOnly("de.robv.android.xposed:api:82")`), enabled for System Framework (`android`) scope in LSPosed
+- Isolated system data directory: `/data/system/takeover/`

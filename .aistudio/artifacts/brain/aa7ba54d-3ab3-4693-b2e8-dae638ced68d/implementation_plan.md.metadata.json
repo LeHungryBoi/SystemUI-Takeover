@@ -1,0 +1,6 @@
+{
+  "summary":  "Implementation plan to migrate the full EdgeX Xposed gesture system and Compose UI into the root app under package com.wide.takeover, add a customizable Red Takeover full-screen Compose Activity to the action picker, and pre-bind it to the bottom swipe-up gesture.",
+  "updatedAt":  "2026-11-30T03:33:40.841361595Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

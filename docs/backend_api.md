@@ -1,0 +1,29 @@
+# Takeover Backend & Action Contracts (`com.wide.takeover`)
+
+## Configuration Keys (`AppConfig`)
+
+Preferences are stored as strings in `SharedPreferences("config")` and synchronized to `HookConfigSnapshot` (filtering out `__version` and `*_label` display-only keys).
+
+| Key / Helper | Default / Values | Role |
+|---|---|---|
+| `gestures_enabled` | `"true"` (seeded once by `TakeoverBootstrap`) | Global edge gesture interception switch |
+| `has_bootstrapped_takeover` | `"true"` after first bootstrap | Prevents `TakeoverBootstrap` from overwriting user edits |
+| `zone_enabled_bottom` | `"true"` (seeded once by `TakeoverBootstrap`) | Enables the full-edge `bottom` touch zone |
+| `bottom_swipe_up` | `"dummy_takeover"` (seeded once) | Action code triggered by swiping up on `bottom` zone |
+| `bottom_swipe_up_label` | Localized `@string/action_dummy_takeover` | UI-only display label (excluded from hook snapshot) |
+
+## Action Identifier: `dummy_takeover`
+
+- **Constant**: `AppConfig.DUMMY_TAKEOVER_ACTION = "dummy_takeover"`
+- **Visibility (`ActionVisibilityPolicy`)**: Visible in all picker scopes (`GESTURE`, `KEY`, `PIE_SLOT`, `CUSTOM_PANEL_SLOT`, `SIDE_BAR_SLOT`, `MULTI_ACTION_EDITOR`, condition branches, and sub-gestures).
+- **Lockscreen Policy (`LockscreenActionPolicy`)**: `requiresUnlock("dummy_takeover") == true` (queued until unlock when keyguard is locked).
+- **Execution**:
+  - Hook process (`GestureActionDispatcher`): launches `ComponentName(BuildConfig.APPLICATION_ID, "com.wide.takeover.ui.DummyTakeoverActivity")` with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_SINGLE_TOP | FLAG_ACTIVITY_CLEAR_TOP`.
+  - App process (`AppActionExecutor`): launches `DummyTakeoverActivity` directly with `500L` ms step settle duration for multi-action previews.
+
+## Cross-Process Sync & Isolated Paths
+
+- Snapshot file (`HookConfigSnapshot`): `/data/system/takeover/hook_config.properties` (fallback `/data/user_de/0/com.wide.takeover/files/hook_config.properties`).
+- Clipboard history (`HookClipboardHistoryStore`): `/data/system/takeover/clipboard_history.properties`.
+- Broadcast actions (`HookConfigSnapshot`): prefixed with `com.wide.takeover` (`BuildConfig.APPLICATION_ID`).
+- Background services/receivers: `com.wide.takeover.ACTION_BACKGROUND_UPDATE_CHECK`, `com.wide.takeover.ACTION_SKIP_UPDATE_VERSION`, `com.wide.takeover.ACTION_DISABLE_GAME_MODE`, `com.wide.takeover.ACTION_TURN_OFF_FLASHLIGHT`.

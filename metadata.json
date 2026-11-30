@@ -1,6 +1,6 @@
 {
-  "name": "CuM",
-  "description": "System gesture interception prototype using an Xposed InputFilter hook and a floating control overlay.",
+  "name": "Takeover",
+  "description": "EdgeX-based Xposed gesture launcher with a full-screen crimson Takeover destination.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

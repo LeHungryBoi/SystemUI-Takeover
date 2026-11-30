@@ -12,8 +12,9 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven("https://api.xposed.info/")
+        maven("https://jitpack.io")
     }
 }
 
-rootProject.name = "CuM"
+rootProject.name = "Takeover"
 include(":app")

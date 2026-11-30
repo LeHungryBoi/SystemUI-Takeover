@@ -353,6 +353,7 @@ object GestureManager {
         if (systemContext == null) {
             systemContext = context
             configRepository.attachSystemContext(context)
+            AppTransitionHook.attachConfigProvider { key, def -> configRepository.get(key, def) }
             configRepository.reloadAsync()
             registerScreenStateReceiver(context)
             registerConfigChangeReceiver(context)

@@ -11,6 +11,9 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 | `zone_enabled_bottom` | `"true"` (seeded once by `TakeoverBootstrap`) | Enables the full-edge `bottom` touch zone |
 | `bottom_swipe_up` | `"dummy_takeover"` (seeded once) | Action code triggered by swiping up on `bottom` zone |
 | `bottom_swipe_up_label` | Localized `@string/action_dummy_takeover` | UI-only display label (excluded from hook snapshot) |
+| `app_transition_scale_rotate_enabled` | `"true"` by default | Enables `AppTransitionHook` (`TransitionController.requestStartTransition` `IRemoteTransition` override) |
+| `app_transition_rotation_degrees` | `"45"` (`0`–`720`) | Peak rotation angle (degrees) for App Open (`-angle -> 0`) and App Close (`0 -> +angle`) |
+| `app_transition_duration_ms` | `"380"` (`120`–`1200`) | Duration in ms for `Choreographer`-driven `SurfaceControl.Transaction` scale+rotate animation |
 
 ## Action Identifier: `dummy_takeover`
 

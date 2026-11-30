@@ -247,6 +247,7 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
             UniversalCopyManager.installHooks(lpparam.classLoader)
             ClipboardHook.installHook(lpparam.classLoader)
             TaskSnapshotCaptureHook.installHooks(lpparam.classLoader)
+            AppTransitionHook.installHooks(lpparam.classLoader)
 
         } catch (t: Throwable) {
             XposedBridge.log("$TAG: Error during InputManagerService hook: ${t.message}")

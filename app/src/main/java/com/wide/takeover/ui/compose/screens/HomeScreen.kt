@@ -72,6 +72,9 @@ data class HomeCallbacks(
     val setHaptic: (Boolean) -> Unit,
     val setHapticType: (String) -> Unit,
     val setGestureExecuteOnRelease: (Boolean) -> Unit,
+    val setAppTransitionScaleRotate: (Boolean) -> Unit,
+    val setAppTransitionAngleDeg: (Int) -> Unit,
+    val setAppTransitionDurationMs: (Int) -> Unit,
 )
 
 private data class HapticFeedbackType(
@@ -351,6 +354,7 @@ private fun SectionLabel(label: String) {
 @Composable
 private fun AdvancedSettings(state: HomeUiState, callbacks: HomeCallbacks) {
     var showHapticTypeSheet by remember { mutableStateOf(false) }
+    var showTransitionSheet by remember { mutableStateOf(false) }
     val hapticType = hapticFeedbackTypes.firstOrNull { it.value == state.hapticType }
         ?: hapticFeedbackTypes.first()
     val hapticTypeLabel = stringResource(hapticType.labelRes)
@@ -363,6 +367,15 @@ private fun AdvancedSettings(state: HomeUiState, callbacks: HomeCallbacks) {
             showHapticTypeSheet = false
         },
         onDismiss = { showHapticTypeSheet = false },
+    )
+
+    AppTransitionParamsSheet(
+        open = showTransitionSheet,
+        selectedAngleDeg = state.appTransitionAngleDeg,
+        selectedDurationMs = state.appTransitionDurationMs,
+        onSelectAngle = callbacks.setAppTransitionAngleDeg,
+        onSelectDuration = callbacks.setAppTransitionDurationMs,
+        onDismiss = { showTransitionSheet = false },
     )
 
     EdgeXListGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -403,6 +416,110 @@ private fun AdvancedSettings(state: HomeUiState, callbacks: HomeCallbacks) {
             onCheckedChange = callbacks.setGestureExecuteOnRelease,
             icon = EdgeXIcons.Gesture,
         )
+        EdgeXDivider()
+        EdgeXRow(
+            title = stringResource(R.string.menu_app_transition_scale_rotate),
+            subtitle = if (state.appTransitionScaleRotate) {
+                stringResource(
+                    R.string.menu_app_transition_scale_rotate_summary,
+                    state.appTransitionAngleDeg,
+                    state.appTransitionDurationMs,
+                )
+            } else {
+                stringResource(R.string.menu_app_transition_scale_rotate_off)
+            },
+            icon = EdgeXIcons.CustomRecents,
+            modifier = Modifier.testTag("home_app_transition_row"),
+            onClick = {
+                if (!state.appTransitionScaleRotate) {
+                    callbacks.setAppTransitionScaleRotate(true)
+                }
+                showTransitionSheet = true
+            },
+        ) {
+            EdgeXSwitch(
+                checked = state.appTransitionScaleRotate,
+                onCheckedChange = { enabled ->
+                    callbacks.setAppTransitionScaleRotate(enabled)
+                },
+                modifier = Modifier.testTag("home_app_transition_switch"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppTransitionParamsSheet(
+    open: Boolean,
+    selectedAngleDeg: Int,
+    selectedDurationMs: Int,
+    onSelectAngle: (Int) -> Unit,
+    onSelectDuration: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val angleOptions = listOf(25, 45, 90, 180, 360)
+    val durationOptions = listOf(260, 380, 500, 650)
+
+    EdgeXBottomSheet(
+        open = open,
+        title = stringResource(R.string.app_transition_sheet_title),
+        onDismissRequest = onDismiss,
+    ) {
+        Text(
+            text = stringResource(R.string.app_transition_angle_label),
+            color = LocalEdgeXColors.current.onSurfaceDim,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        )
+        EdgeXListGroup {
+            angleOptions.forEachIndexed { index, angle ->
+                EdgeXRow(
+                    title = stringResource(R.string.app_transition_angle_value, angle),
+                    icon = EdgeXIcons.CustomRecents,
+                    onClick = { onSelectAngle(angle) },
+                ) {
+                    if (angle == selectedAngleDeg) {
+                        EdgeXIcon(
+                            EdgeXIcons.Check,
+                            contentDescription = null,
+                            tint = LocalEdgeXColors.current.accent,
+                        )
+                    }
+                }
+                if (index != angleOptions.lastIndex) {
+                    EdgeXDivider()
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.app_transition_duration_label),
+            color = LocalEdgeXColors.current.onSurfaceDim,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        )
+        EdgeXListGroup {
+            durationOptions.forEachIndexed { index, duration ->
+                EdgeXRow(
+                    title = stringResource(R.string.app_transition_duration_value, duration),
+                    icon = EdgeXIcons.Delay,
+                    onClick = { onSelectDuration(duration) },
+                ) {
+                    if (duration == selectedDurationMs) {
+                        EdgeXIcon(
+                            EdgeXIcons.Check,
+                            contentDescription = null,
+                            tint = LocalEdgeXColors.current.accent,
+                        )
+                    }
+                }
+                if (index != durationOptions.lastIndex) {
+                    EdgeXDivider()
+                }
+            }
+        }
     }
 }
 

@@ -85,6 +85,9 @@ data class HomeUiState(
     val darkMode: Boolean,
     val autoUpdateCheck: Boolean,
     val premiumStatus: PremiumActivator.Status,
+    val appTransitionScaleRotate: Boolean,
+    val appTransitionAngleDeg: Int,
+    val appTransitionDurationMs: Int,
 )
 
 @Composable
@@ -214,6 +217,18 @@ fun EdgeXApp(
                                 context.putConfig(AppConfig.GESTURE_EXECUTE_ON_RELEASE, it)
                                 refresh()
                             },
+                            setAppTransitionScaleRotate = {
+                                context.putConfig(AppConfig.APP_TRANSITION_SCALE_ROTATE_ENABLED, it)
+                                refresh()
+                            },
+                            setAppTransitionAngleDeg = {
+                                context.putConfig(AppConfig.APP_TRANSITION_ROTATION_DEGREES, it.toString())
+                                refresh()
+                            },
+                            setAppTransitionDurationMs = {
+                                context.putConfig(AppConfig.APP_TRANSITION_DURATION_MS, it.toString())
+                                refresh()
+                            },
                         ),
                     )
                     EdgeXRoute.Gestures -> GesturesScreen(
@@ -329,6 +344,15 @@ private fun Context.readHomeUiState(): HomeUiState =
         },
         autoUpdateCheck = getConfigBool(AppConfig.AUTO_UPDATE_CHECK, default = true),
         premiumStatus = PremiumActivator.status(this),
+        appTransitionScaleRotate = getConfigBool(AppConfig.APP_TRANSITION_SCALE_ROTATE_ENABLED, default = true),
+        appTransitionAngleDeg = getConfigString(
+            AppConfig.APP_TRANSITION_ROTATION_DEGREES,
+            AppConfig.APP_TRANSITION_ROTATION_DEFAULT.toInt().toString(),
+        ).toFloatOrNull()?.toInt() ?: AppConfig.APP_TRANSITION_ROTATION_DEFAULT.toInt(),
+        appTransitionDurationMs = getConfigString(
+            AppConfig.APP_TRANSITION_DURATION_MS,
+            AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
+        ).toIntOrNull() ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toInt(),
     )
 
 private fun Context.readHomeStats(): HomeStats {

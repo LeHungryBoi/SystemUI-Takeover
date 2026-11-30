@@ -701,4 +701,14 @@
     <string name="recents_export_diagnostics">导出调试报告</string>
     <string name="recents_export_success">诊断报告已导出。</string>
     <string name="recents_export_failed">导出报告失败：%s</string>
+
+    <!-- 应用开关缩放旋转过渡实验 -->
+    <string name="menu_app_transition_scale_rotate">应用开关缩放旋转动画</string>
+    <string name="menu_app_transition_scale_rotate_summary">%1$d° · %2$dms（打开与关闭）</string>
+    <string name="menu_app_transition_scale_rotate_off">接管 AOSP 应用打开与关闭窗口过渡动画</string>
+    <string name="app_transition_sheet_title">缩放旋转动画参数</string>
+    <string name="app_transition_angle_label">旋转角度</string>
+    <string name="app_transition_duration_label">动画时长</string>
+    <string name="app_transition_angle_value">%d°</string>
+    <string name="app_transition_duration_value">%d ms</string>
 </resources>

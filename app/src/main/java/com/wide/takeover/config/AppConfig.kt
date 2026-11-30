@@ -49,6 +49,12 @@ object AppConfig {
     const val FLUID_EFFECT_ALPHA = "fluid_effect_alpha"
     const val FLUID_EFFECT_SIZE_DEFAULT = 63
 
+    const val APP_TRANSITION_SCALE_ROTATE_ENABLED = "app_transition_scale_rotate_enabled"
+    const val APP_TRANSITION_ROTATION_DEGREES = "app_transition_rotation_degrees"
+    const val APP_TRANSITION_DURATION_MS = "app_transition_duration_ms"
+    const val APP_TRANSITION_ROTATION_DEFAULT = 45f
+    const val APP_TRANSITION_DURATION_DEFAULT_MS = 380L
+
     const val HAPTIC_FEEDBACK_TYPE_CLICK = "click"
     const val HAPTIC_FEEDBACK_TYPE_TICK = "tick"
     const val HAPTIC_FEEDBACK_TYPE_HEAVY_CLICK = "heavy_click"

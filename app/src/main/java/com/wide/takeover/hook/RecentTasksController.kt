@@ -383,45 +383,97 @@ internal object RecentTasksController {
     ): Any? {
         val failures = mutableListOf<String>()
 
-        fun attempt(method: String): Any? {
+        fun attemptAndroid17Manager(method: String): Any? {
             return try {
-                // These framework methods declare primitive int/boolean parameters.
-                // Generic Xposed callMethod() infers boxed Integer/Boolean from Kotlin
-                // arguments, which can fail to match primitive signatures on some runtimes.
-                val primitiveParameterTypes = arrayOf(
-                    Int::class.javaPrimitiveType!!,
-                    Boolean::class.javaPrimitiveType!!,
-                )
-                val result = XposedHelpers.callMethod(
-                    atm,
-                    method,
-                    primitiveParameterTypes,
-                    taskId,
-                    false,
-                )
-                if (result == null) failures += "$method returned null"
+                // Android 17 moved snapshot access off ActivityTaskManagerService and into
+                // the ITaskSnapshotManager Binder returned by getTaskSnapshotManager().
+                val manager = XposedHelpers.callMethod(atm, "getTaskSnapshotManager")
+                    ?: throw IllegalStateException("getTaskSnapshotManager() returned null")
+                val result = when (method) {
+                    "getTaskSnapshot" -> XposedHelpers.callMethod(
+                        manager,
+                        method,
+                        arrayOf(
+                            Int::class.javaPrimitiveType!!,
+                            Long::class.javaPrimitiveType!!,
+                            Int::class.javaPrimitiveType!!,
+                        ),
+                        taskId,
+                        -1L, // No client-side snapshot; request the latest available snapshot.
+                        1,   // TaskSnapshotManager.RESOLUTION_HIGH
+                    )
+                    "takeTaskSnapshot" -> XposedHelpers.callMethod(
+                        manager,
+                        method,
+                        arrayOf(
+                            Int::class.javaPrimitiveType!!,
+                            Boolean::class.javaPrimitiveType!!,
+                            Boolean::class.javaPrimitiveType!!,
+                            Boolean::class.javaPrimitiveType!!,
+                        ),
+                        taskId,
+                        false, // Do not persist/update the global cache.
+                        false, // Keep full resolution.
+                        false, // Do not include window decorations.
+                    )
+                    else -> throw IllegalArgumentException("Unsupported snapshot method: $method")
+                }
+                if (result == null) failures += "Android17 ITaskSnapshotManager.$method returned null"
+                else log("RecentTasks: acquired task $taskId via Android 17 ITaskSnapshotManager.$method")
                 result
             } catch (t: Throwable) {
-                failures += "$method: ${t.javaClass.simpleName}: ${t.message}"
+                failures += "Android17 ITaskSnapshotManager.$method: ${t.javaClass.simpleName}: ${t.message}"
                 null
             }
         }
 
-        // Capture the visible task directly. updateCache=false requests real content rather
-        // than the app-theme snapshot variant.
-        if (forceCapture) {
-            attempt("takeTaskSnapshot")?.let { return it }
+        fun attemptLegacy(method: String): Any? {
+            return try {
+                // Android 16 and earlier expose these methods directly on ATM.
+                val result = XposedHelpers.callMethod(
+                    atm,
+                    method,
+                    arrayOf(
+                        Int::class.javaPrimitiveType!!,
+                        Boolean::class.javaPrimitiveType!!,
+                    ),
+                    taskId,
+                    false,
+                )
+                if (result == null) failures += "Legacy ATM.$method returned null"
+                else log("RecentTasks: acquired task $taskId via legacy ATM.$method")
+                result
+            } catch (t: Throwable) {
+                failures += "Legacy ATM.$method: ${t.javaClass.simpleName}: ${t.message}"
+                null
+            }
         }
 
-        // The stable public framework API uses (int, boolean). Keep the cached snapshot path
-        // first for background tasks, then try a fresh capture if no persisted snapshot exists.
-        attempt("getTaskSnapshot")?.let { return it }
+        // Android 17's manager is the supported snapshot path. For the visible task,
+        // capture fresh real content; for background tasks, prefer the cached snapshot.
+        if (forceCapture) {
+            attemptAndroid17Manager("takeTaskSnapshot")?.let { return it }
+        } else {
+            attemptAndroid17Manager("getTaskSnapshot")?.let { return it }
+        }
 
         if (!forceCapture) {
-            attempt("takeTaskSnapshot")?.let { return it }
+            attemptAndroid17Manager("takeTaskSnapshot")?.let { return it }
         }
 
-        log("RecentTasks: snapshot acquisition failed for task $taskId: ${failures.joinToString(" | ")}")
+        // Keep compatibility with Android 16 and older framework implementations.
+        if (forceCapture) {
+            attemptLegacy("takeTaskSnapshot")?.let { return it }
+        }
+        attemptLegacy("getTaskSnapshot")?.let { return it }
+        if (!forceCapture) {
+            attemptLegacy("takeTaskSnapshot")?.let { return it }
+        }
+
+        log(
+            "RecentTasks: snapshot acquisition failed for task $taskId; " +
+                "ATM type=${atm.javaClass.name}; failures=${failures.joinToString(" | ")}",
+        )
         return null
     }
 

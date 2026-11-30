@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
+import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -62,6 +63,11 @@ class CustomRecentsViewModel : ViewModel() {
             ?.getBinder(RecentTasksController.EXTRA_SESSION_BINDER)
         val activeSession = binder?.let { IRecentsSession.Stub.asInterface(it) }
         session = activeSession
+        Log.i(
+            "CustomRecents",
+            "Loaded ${tasks.size} task(s); sessionBinderPresent=${binder != null}; " +
+                "sessionAlive=${binder?.isBinderAlive == true}; uid=${android.os.Process.myUid()}",
+        )
 
         _uiState.value = CustomRecentsUiState(
             tasks = tasks,
@@ -86,16 +92,40 @@ class CustomRecentsViewModel : ViewModel() {
                 }
             }
 
-            val boundSession = activeSession ?: return@launch
+            val boundSession = activeSession ?: run {
+                Log.e("CustomRecents", "Cannot load snapshots: IRecentsSession Binder is missing")
+                return@launch
+            }
             for (task in tasks) {
-                val thumbnail = runCatching {
-                    val buffer = boundSession.getTaskSnapshotBuffer(task.taskId) ?: return@runCatching null
-                    try {
-                        Bitmap.wrapHardwareBuffer(buffer, null)?.asImageBitmap()
-                    } finally {
-                        buffer.close()
+                val thumbnail = try {
+                    val buffer = boundSession.getTaskSnapshotBuffer(task.taskId)
+                    if (buffer == null) {
+                        Log.w("CustomRecents", "No snapshot HardwareBuffer for task ${task.taskId} (${task.packageName})")
+                        null
+                    } else {
+                        try {
+                            Log.d(
+                                "CustomRecents",
+                                "Received task ${task.taskId} buffer: ${buffer.width}x${buffer.height}, " +
+                                    "format=${buffer.format}, usage=0x${buffer.usage.toString(16)}",
+                            )
+                            val bitmap = Bitmap.wrapHardwareBuffer(buffer, null)
+                            if (bitmap == null) {
+                                Log.e("CustomRecents", "Bitmap.wrapHardwareBuffer returned null for task ${task.taskId}")
+                            }
+                            bitmap?.asImageBitmap()
+                        } finally {
+                            buffer.close()
+                        }
                     }
-                }.getOrNull()
+                } catch (t: Throwable) {
+                    Log.e(
+                        "CustomRecents",
+                        "Snapshot conversion failed for task ${task.taskId} (${task.packageName})",
+                        t,
+                    )
+                    null
+                }
 
                 _uiState.update { current ->
                     current.copy(thumbnails = current.thumbnails + (task.taskId to thumbnail))
@@ -124,24 +154,42 @@ class CustomRecentsViewModel : ViewModel() {
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val activeSession = session
-            val switched = runCatching {
+            val switched = try {
                 activeSession?.switchToTask(task.taskId) == true
-            }.getOrDefault(false)
+            } catch (t: Throwable) {
+                Log.e("CustomRecents", "Task ${task.taskId} switch Binder call failed", t)
+                false
+            }
 
+            var completed = switched
             if (!switched) {
-                runCatching {
+                Log.w("CustomRecents", "System task restore failed for ${task.taskId}; trying package launch fallback")
+                val launchIntent = runCatching {
                     packageManager.getLaunchIntentForPackage(task.packageName)?.apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-                }.getOrNull()?.let { launchIntent ->
-                    withContext(Dispatchers.Main) {
-                        launchFallback(launchIntent)
+                }.onFailure {
+                    Log.e("CustomRecents", "Could not resolve launch intent for ${task.packageName}", it)
+                }.getOrNull()
+
+                if (launchIntent != null) {
+                    completed = withContext(Dispatchers.Main) {
+                        runCatching {
+                            launchFallback(launchIntent)
+                            true
+                        }.onFailure {
+                            Log.e("CustomRecents", "Package launch fallback failed for ${task.packageName}", it)
+                        }.getOrDefault(false)
                     }
                 }
             }
 
             withContext(Dispatchers.Main) {
-                onComplete()
+                if (completed) {
+                    onComplete()
+                } else {
+                    Log.e("CustomRecents", "Task ${task.taskId} could not be restored; keeping Recents open")
+                }
             }
         }
     }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.HardwareBuffer
 import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.UserHandle
@@ -28,18 +29,31 @@ internal object RecentTasksController {
     fun openCustomRecents(context: Context, log: (String) -> Unit) {
         try {
             val atm = resolveActivityTaskManagerService(log)
+            if (atm == null) {
+                log("RecentTasks: IActivityTaskManager is unavailable")
+            }
             val tasks = queryRecentTasks(context, atm, log)
+            log("RecentTasks: loaded ${tasks.size} task(s)")
 
             clearPreCapturedSnapshots()
             tasks.firstOrNull()?.let { topTask ->
                 if (atm != null) {
-                    fetchTaskSnapshotBuffer(atm, topTask.taskId, forceCapture = true, log = log)?.let { buf ->
-                        preCapturedSnapshots[topTask.taskId] = buf
+                    val buffer = fetchTaskSnapshotBuffer(
+                        atm,
+                        topTask.taskId,
+                        forceCapture = true,
+                        log = log,
+                    )
+                    if (buffer != null) {
+                        preCapturedSnapshots[topTask.taskId] = buffer
+                        log("RecentTasks: pre-captured current task ${topTask.taskId}")
+                    } else {
+                        log("RecentTasks: current task ${topTask.taskId} has no snapshot buffer")
                     }
                 }
             }
 
-            val allowedUid = resolveAppUid(context)
+            val allowedUid = resolveAppUid(context, log)
             val session = createSession(context, atm, tasks.map { it.taskId }, allowedUid, log)
 
             val sessionBundle = Bundle().apply {
@@ -73,30 +87,55 @@ internal object RecentTasksController {
         log: (String) -> Unit,
     ): IRecentsSession.Stub = object : IRecentsSession.Stub() {
         override fun getTaskSnapshotBuffer(taskId: Int): HardwareBuffer? {
-            if (!isAllowedCaller(allowedUid)) return null
+            if (!isAllowedCaller(context, allowedUid, "getTaskSnapshotBuffer", log)) return null
             val token = Binder.clearCallingIdentity()
             return try {
-                preCapturedSnapshots.remove(taskId)
-                    ?: atm?.let { fetchTaskSnapshotBuffer(it, taskId, forceCapture = false, log = log) }
+                val buffer = preCapturedSnapshots.remove(taskId)
+                    ?: atm?.let {
+                        fetchTaskSnapshotBuffer(it, taskId, forceCapture = false, log = log)
+                    }
+                if (buffer == null) {
+                    log("RecentTasks: snapshot buffer unavailable for task $taskId")
+                } else {
+                    log(
+                        "RecentTasks: returning snapshot for task $taskId " +
+                            "(${buffer.width}x${buffer.height}, format=${buffer.format}, " +
+                            "usage=0x${buffer.usage.toString(16)})",
+                    )
+                }
+                buffer
+            } catch (t: Throwable) {
+                log("RecentTasks: getTaskSnapshotBuffer($taskId) failed: ${t.javaClass.simpleName}: ${t.message}")
+                null
             } finally {
                 Binder.restoreCallingIdentity(token)
             }
         }
 
         override fun switchToTask(taskId: Int): Boolean {
-            if (!isAllowedCaller(allowedUid)) return false
+            if (!isAllowedCaller(context, allowedUid, "switchToTask", log)) return false
             val token = Binder.clearCallingIdentity()
             return try {
-                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                if (am != null) {
-                    @Suppress("DEPRECATION")
-                    am.moveTaskToFront(taskId, 0)
+                val startResult = runCatching {
+                    (XposedHelpers.callMethod(
+                        atm ?: throw IllegalStateException("IActivityTaskManager is unavailable"),
+                        "startActivityFromRecents",
+                        taskId,
+                        Bundle(),
+                    ) as? Number)?.toInt()
+                }.onFailure {
+                    log("RecentTasks: startActivityFromRecents($taskId) threw ${it.javaClass.simpleName}: ${it.message}")
+                }.getOrNull()
+
+                if (startResult != null && startResult >= 0) {
+                    log("RecentTasks: restored task $taskId via startActivityFromRecents (result=$startResult)")
                     true
                 } else {
-                    false
+                    log("RecentTasks: startActivityFromRecents($taskId) returned $startResult; trying verified running-task fallback")
+                    moveExistingTaskToFrontAndVerify(context, taskId, log)
                 }
             } catch (t: Throwable) {
-                log("switchToTask($taskId) failed: ${t.message}")
+                log("RecentTasks: switchToTask($taskId) failed: ${t.javaClass.simpleName}: ${t.message}")
                 false
             } finally {
                 Binder.restoreCallingIdentity(token)
@@ -104,7 +143,7 @@ internal object RecentTasksController {
         }
 
         override fun removeTask(taskId: Int): Boolean {
-            if (!isAllowedCaller(allowedUid)) return false
+            if (!isAllowedCaller(context, allowedUid, "removeTask", log)) return false
             val token = Binder.clearCallingIdentity()
             return try {
                 preCapturedSnapshots.remove(taskId)?.close()
@@ -120,7 +159,7 @@ internal object RecentTasksController {
         }
 
         override fun clearAllTasks(): Int {
-            if (!isAllowedCaller(allowedUid)) return 0
+            if (!isAllowedCaller(context, allowedUid, "clearAllTasks", log)) return 0
             val token = Binder.clearCallingIdentity()
             return try {
                 clearPreCapturedSnapshots()
@@ -144,15 +183,58 @@ internal object RecentTasksController {
         }
     }
 
-    private fun isAllowedCaller(allowedUid: Int): Boolean {
-        if (allowedUid < 0) return false
-        return Binder.getCallingUid() == allowedUid
+    private fun isAllowedCaller(
+        context: Context,
+        allowedUid: Int,
+        operation: String,
+        log: (String) -> Unit,
+    ): Boolean {
+        val callingUid = Binder.getCallingUid()
+        if (allowedUid >= 0 && callingUid == allowedUid) return true
+
+        // The system-server context can belong to user 0 while the app activity runs
+        // under another Android user/profile UID. Verify the package as well as exact UID.
+        val packageMatches = runCatching {
+            context.packageManager.getPackagesForUid(callingUid)
+                ?.contains(BuildConfig.APPLICATION_ID) == true
+        }.getOrDefault(false)
+        if (packageMatches) return true
+
+        log(
+            "RecentTasks: rejected $operation caller uid=$callingUid; " +
+                "expected uid=$allowedUid and packages did not include ${BuildConfig.APPLICATION_ID}",
+        )
+        return false
     }
 
-    private fun resolveAppUid(context: Context): Int = try {
+    private fun resolveAppUid(context: Context, log: (String) -> Unit): Int = try {
         context.packageManager.getApplicationInfo(BuildConfig.APPLICATION_ID, 0).uid
-    } catch (_: Throwable) {
+    } catch (t: Throwable) {
+        log("RecentTasks: could not resolve app UID: ${t.javaClass.simpleName}: ${t.message}")
         -1
+    }
+
+    @Suppress("DEPRECATION")
+    private fun moveExistingTaskToFrontAndVerify(
+        context: Context,
+        taskId: Int,
+        log: (String) -> Unit,
+    ): Boolean {
+        return try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return false
+            am.moveTaskToFront(taskId, 0)
+            val actualTopTaskId = am.getRunningTasks(1)?.firstOrNull()?.id
+            val success = actualTopTaskId == taskId
+            log(
+                "RecentTasks: moveTaskToFront fallback for $taskId " +
+                    "verified=$success actualTopTaskId=$actualTopTaskId",
+            )
+            success
+        } catch (t: Throwable) {
+            log("RecentTasks: moveTaskToFront fallback for $taskId failed: ${t.javaClass.simpleName}: ${t.message}")
+            false
+        }
     }
 
     private fun clearPreCapturedSnapshots() {
@@ -270,8 +352,13 @@ internal object RecentTasksController {
         forceCapture: Boolean,
         log: (String) -> Unit,
     ): HardwareBuffer? {
-        val snapshot = acquireTaskSnapshot(atm, taskId, forceCapture, log) ?: return null
-        return extractHardwareBuffer(snapshot)
+        val snapshot = acquireTaskSnapshot(atm, taskId, forceCapture, log)
+        if (snapshot == null) {
+            log("RecentTasks: no TaskSnapshot returned for task $taskId")
+            return null
+        }
+
+        return extractHardwareBuffer(snapshot, taskId, log)
     }
 
     private fun acquireTaskSnapshot(
@@ -280,38 +367,65 @@ internal object RecentTasksController {
         forceCapture: Boolean,
         log: (String) -> Unit,
     ): Any? {
-        if (forceCapture) {
-            runCatching {
-                XposedHelpers.callMethod(atm, "takeTaskSnapshot", taskId, true)
-            }.getOrNull()?.let { return it }
+        val failures = mutableListOf<String>()
+
+        fun attempt(method: String, vararg args: Any): Any? {
+            return try {
+                val result = XposedHelpers.callMethod(atm, method, *args)
+                if (result == null) failures += "$method returned null"
+                result
+            } catch (t: Throwable) {
+                failures += "$method: ${t.javaClass.simpleName}: ${t.message}"
+                null
+            }
         }
 
-        // Android 15/16: getTaskSnapshot(int taskId, boolean isLowResolution, boolean takeSnapshotIfNeeded)
-        runCatching {
-            XposedHelpers.callMethod(atm, "getTaskSnapshot", taskId, false, true)
-        }.getOrNull()?.let { return it }
+        // Used for the currently visible task only. updateCache=false requests real content
+        // rather than the app-theme snapshot variant.
+        if (forceCapture) {
+            attempt("takeTaskSnapshot", taskId, false)?.let { return it }
+        }
 
-        // Android 13/14: getTaskSnapshot(int taskId, boolean isLowResolution)
-        runCatching {
-            XposedHelpers.callMethod(atm, "getTaskSnapshot", taskId, false)
-        }.getOrNull()?.let { return it }
+        // Android 16 exposed the three-argument overload; newer platform builds may expose
+        // only the two-argument overload. Try the versioned form, then the stable form.
+        if (Build.VERSION.SDK_INT >= 36) {
+            attempt("getTaskSnapshot", taskId, false, true)?.let { return it }
+        }
+        attempt("getTaskSnapshot", taskId, false)?.let { return it }
 
-        // Final fallback: takeTaskSnapshot(int taskId, boolean updateCache)
-        return runCatching {
-            XposedHelpers.callMethod(atm, "takeTaskSnapshot", taskId, false)
-        }.onFailure {
-            log("acquireTaskSnapshot($taskId) failed: ${it.message}")
-        }.getOrNull()
+        // On platforms where getTaskSnapshot does not capture on cache miss, this can still
+        // capture a visible task. Background tasks should already have persisted snapshots.
+        if (!forceCapture) {
+            attempt("takeTaskSnapshot", taskId, false)?.let { return it }
+        }
+
+        log("RecentTasks: snapshot acquisition failed for task $taskId: ${failures.joinToString(" | ")}")
+        return null
     }
 
-    private fun extractHardwareBuffer(snapshot: Any): HardwareBuffer? {
-        runCatching {
-            XposedHelpers.callMethod(snapshot, "getHardwareBuffer") as? HardwareBuffer
-        }.getOrNull()?.let { return it }
-
-        return runCatching {
-            XposedHelpers.callMethod(snapshot, "getSnapshot") as? HardwareBuffer
-        }.getOrNull()
+    private fun extractHardwareBuffer(
+        snapshot: Any,
+        taskId: Int,
+        log: (String) -> Unit,
+    ): HardwareBuffer? {
+        return try {
+            val buffer = XposedHelpers.callMethod(snapshot, "getHardwareBuffer") as? HardwareBuffer
+            if (buffer == null) {
+                log(
+                    "RecentTasks: TaskSnapshot for $taskId returned no HardwareBuffer " +
+                        "(snapshotType=${snapshot.javaClass.name})",
+                )
+            }
+            buffer
+        } catch (t: Throwable) {
+            // TaskSnapshot.getSnapshot() returns GraphicBuffer, not HardwareBuffer. Do not
+            // cast it as a HardwareBuffer; getHardwareBuffer() is the correct API.
+            log(
+                "RecentTasks: getHardwareBuffer() failed for task $taskId: " +
+                    "${t.javaClass.simpleName}: ${t.message}",
+            )
+            null
+        }
     }
 
     private fun resolveActivityTaskManagerService(log: (String) -> Unit): Any? {

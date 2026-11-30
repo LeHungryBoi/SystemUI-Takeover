@@ -27,10 +27,10 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 - **Visibility (`ActionVisibilityPolicy`)**: Visible in all picker scopes (`GESTURE`, `KEY`, `PIE_SLOT`, `CUSTOM_PANEL_SLOT`, `SIDE_BAR_SLOT`, `MULTI_ACTION_EDITOR`, condition branches, and sub-gestures).
 - **Lockscreen Policy (`LockscreenActionPolicy`)**: `requiresUnlock("custom_recents") == true` (queued until unlock when keyguard is locked).
 - **Execution & IPC (`IRecentsSession`)**:
-  - Hook process (`RecentTasksController`): queries `IActivityTaskManager`/`ActivityManager` recent tasks, filters out home launchers and Takeover switcher activities via `RecentTaskFilter`, pre-captures the top task's `TaskSnapshot` `HardwareBuffer`, and launches `com.wide.takeover.ui.CustomRecentsActivity` with `ArrayList<RecentTaskItem>` (`extra_recent_tasks`) and an `IRecentsSession` Binder (`extra_recents_session_bundle` / `extra_recents_session_binder`).
+  - Hook process (`RecentTasksController`): queries `IActivityTaskManager`/`ActivityManager` recent tasks, filters out home launchers and Takeover switcher activities via `RecentTaskFilter`, pre-captures the current task's real-content `TaskSnapshot` `HardwareBuffer`, and launches `com.wide.takeover.ui.CustomRecentsActivity` with `ArrayList<RecentTaskItem>` (`extra_recent_tasks`) and an `IRecentsSession` Binder (`extra_recents_session_bundle`). Snapshot access stays in `system_server` and returns the `HardwareBuffer` over the UID/package-verified Binder.
   - `IRecentsSession` AIDL contract (UID-verified to `com.wide.takeover`):
     - `getTaskSnapshotBuffer(taskId: Int): HardwareBuffer?`
-    - `switchToTask(taskId: Int): Boolean`
+    - `switchToTask(taskId: Int): Boolean`: restores the actual task through `IActivityTaskManager.startActivityFromRecents(taskId, Bundle())`; non-negative ActivityManager start results are treated as success. If that method is unavailable or fails, `moveTaskToFront` is used only as a fallback and success is verified against the top running task.
     - `removeTask(taskId: Int): Boolean`
     - `clearAllTasks(): Int`
   - App process (`AppActionExecutor`): dispatches `HookConfigSnapshot.ACTION_EXECUTE_ACTION` (`"custom_recents"`) to `system_server` (with direct `CustomRecentsActivity` launch fallback) and `500L` ms step settle duration.

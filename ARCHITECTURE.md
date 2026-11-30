@@ -22,9 +22,16 @@ Takeover (`com.wide.takeover`) is an LSPosed/Xposed gesture launcher built on Ed
   - `RecentTasksController` queries `IActivityTaskManager`/`ActivityManager` tasks, filters launchers/self-switchers via `RecentTaskFilter`, combines `TaskSnapshotCacheStore` capture-time entries with on-demand `TaskSnapshotBridge` queries (Android 17 `TaskSnapshotManager`/`ITaskSnapshotManager` via `getTaskSnapshotManager()`, `getInstance()`, or `task_snapshot`/`snapshot` services, legacy `IActivityTaskManager`, and `WindowManagerService.mTaskSnapshotController`/`mSnapshotController` fallbacks), and serves encoded bytes (`getTaskSnapshotBytes`) and fallback buffers (`getTaskSnapshotBuffer`) through a package/UID-verified `IRecentsSession` Binder. Task restoration uses `IActivityTaskManager.startActivityFromRecents` with a verified `moveTaskToFront` fallback; task dismissal and Clear All use `removeTask`. `RecentTasksDiagnostics` keeps a bounded in-memory backend log (including capture-hook telemetry) and exposes it only through the checked Binder session. App-side `RecentDiagnostics` merges app and backend events into a text report written only after the user selects an export destination.
   - `HookConfigRepository` receives live config broadcasts and reads/writes `/data/system/takeover/hook_config.properties` (with device-protected storage fallback).
 
+## Android 17 `TaskSnapshot` invariants
+
+- **Validate snapshot payloads before returning**: `TaskSnapshotManager.takeTaskSnapshot(...)` and `getTaskSnapshot(...)` can return non-null `android.window.TaskSnapshot` instances whose `getHardwareBuffer()` is `null`. `TaskSnapshotBridge` must validate every candidate via `SnapshotImageCodec.hasUsablePayload` so empty stubs fall through to other resolution parameters, `WindowManagerService.mTaskSnapshotController` (`getSnapshot(int, int, int)`, `getSnapshot(int, int)`, `getSnapshotFromDisk(int, int, boolean, int)`), and live `RootWindowContainer.anyTaskForId` + `controller.snapshot(task)` capture.
+- **Do not rely on removed/absent APIs on Android 17 (SDK 37)**: `IActivityTaskManager`/`ActivityTaskManagerService` `takeTaskSnapshot(int, boolean)` and `getTaskSnapshot(int, boolean)`, `com.android.server.wm.SnapshotManagerService`, and `TaskSnapshotManager.registerTaskSnapshotListener` do not exist on tested Android 17 builds. `TaskSnapshot.getSnapshot()` returns `GraphicBuffer`, not `HardwareBuffer`.
+- **Never close live `system_server` `HardwareBuffer` instances**: Capture-time hooks (`TaskSnapshotCaptureHook`) must copy `HardwareBuffer` + `ColorSpace` synchronously to `Bitmap.Config.ARGB_8888` via `SnapshotImageCodec` and compress to `WEBP_LOSSY` bytes without calling `HardwareBuffer.close()` on `system_server`'s live snapshot buffer before `SnapshotPersistQueue` persists it.
+
 ## Build and runtime requirements
 
 - Package & `applicationId`: `com.wide.takeover`
 - Android 15+ (`minSdk = 35`), `compileSdk = 36`, `targetSdk = 36`
+- Versioning: `versionName = "1.0.<patch>"` (`0` locally; injected via `-PappVersionPatch="${{ github.run_number }}"` in CI)
 - Xposed API 82+ (`compileOnly("de.robv.android.xposed:api:82")`), enabled for System Framework (`android`) scope in LSPosed
 - Isolated system data directory: `/data/system/takeover/`

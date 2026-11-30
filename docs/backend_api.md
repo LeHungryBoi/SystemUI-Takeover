@@ -38,6 +38,12 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
   - App process (`CustomRecentsViewModel`): collects Binder, Snapshot, byte-decode/`HardwareBuffer`, Bitmap, and task-switch events. The Recent UI export action merges this with the backend report and writes a text file through Android's Storage Access Framework only after the user chooses a destination.
   - App process (`AppActionExecutor`): dispatches `HookConfigSnapshot.ACTION_EXECUTE_ACTION` (`"custom_recents"`) to `system_server` (with direct `CustomRecentsActivity` launch fallback) and `500L` ms step settle duration.
 
+### Android 17 (API 37) `TaskSnapshot` Compatibility & Invariants
+
+- **Payload validation required**: `TaskSnapshotManager.takeTaskSnapshot` / `getTaskSnapshot` may return a non-null `TaskSnapshot` whose `getHardwareBuffer()` is `null`. `TaskSnapshotBridge` must check `SnapshotImageCodec.hasUsablePayload(candidate)` before short-circuiting so resolution sweeps (`RESOLUTION_HIGH`, `0`, `1`, `2`), `latestId` (`0L`, `-1L`), `WindowManagerService.mTaskSnapshotController` (`getSnapshot(int, int)`, `getSnapshot(int, int, int)`, `getSnapshotFromDisk(int, int, boolean, int)`), and live `RootWindowContainer.anyTaskForId` + `controller.snapshot(task)` fallbacks still run.
+- **Buffer ownership & color space**: Inside `system_server` capture-time hooks (`TaskSnapshotCaptureHook` on `TaskSnapshotController`, `AbsAppSnapshotController`, and `TaskSnapshotCache`), copy `HardwareBuffer` + `ColorSpace` synchronously to `Bitmap.Config.ARGB_8888` before `WEBP_LOSSY` compression, and never call `HardwareBuffer.close()` on `system_server`'s own live buffer.
+- **Incompatible APIs on Android 17**: Do not depend on `ActivityTaskManagerService.takeTaskSnapshot(int, boolean)` / `getTaskSnapshot(int, boolean)` (removed), `com.android.server.wm.SnapshotManagerService` (absent on tested Android 17 builds), `TaskSnapshotManager.registerTaskSnapshotListener` (absent on tested builds), or casting `TaskSnapshot.getSnapshot()` (`GraphicBuffer`) to `HardwareBuffer`.
+
 ## Cross-Process Sync & Isolated Paths
 
 - Snapshot file (`HookConfigSnapshot`): `/data/system/takeover/hook_config.properties` (fallback `/data/user_de/0/com.wide.takeover/files/hook_config.properties`).

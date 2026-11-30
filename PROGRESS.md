@@ -1,6 +1,8 @@
 # API & Feature Progress Log
 
-Tracks tested, failed, and active system APIs for **Takeover** (`com.wide.takeover`), especially **Android 17 (API 37)** Recents / `TaskSnapshot` compatibility. Read this before modifying `system_server` hooks or Recents snapshot acquisition so failed approaches are never retried.
+**Status**: Done — Verified working on device (OnePlus `PLR110`, Android 17 / SDK 37).
+
+Tracks tested, failed, and verified system APIs for **Takeover** (`com.wide.takeover`), especially **Android 17 (API 37)** Recents / `TaskSnapshot` compatibility. Keep this reference intact before modifying `system_server` hooks or Recents snapshot acquisition so failed approaches are never retried.
 
 ---
 
@@ -48,13 +50,19 @@ Confirmed via runtime reflection in `Takeover-Recent-Diagnostics-20261130-172418
 
 ---
 
-## Implemented / Active Approaches (Under Verification on Device)
+## Verified Working Solution
 
 1. **Payload-Validated `TaskSnapshotBridge` & `TaskSnapshotController` Fallbacks**:
-   - `TaskSnapshotBridge` no longer short-circuits when `TaskSnapshot.getHardwareBuffer()` is `null`.
+   - `TaskSnapshotBridge` validates every candidate with `SnapshotImageCodec.hasUsablePayload` and never short-circuits when `TaskSnapshot.getHardwareBuffer()` is `null`.
    - Tries `TaskSnapshotManager` + underlying `mService` across resolution candidates (`RESOLUTION_HIGH`, `0`, `1`, `2`), `latestId` (`0L`, `-1L`), and `takeTaskSnapshot` flag combinations.
    - Falls through to `WindowManagerService.mTaskSnapshotController` (`getSnapshot(int,int,int)`, `getSnapshot(int,int)`, `getSnapshotFromDisk(int,int,boolean,int)`) and live `RootWindowContainer.anyTaskForId` + `controller.snapshot(task)`.
    - Logs `TaskSnapshotManager` static constants/methods and a full `TaskSnapshot` field/method dump once per session if all attempts fail.
 2. **Capture-Time Interception (`TaskSnapshotCaptureHook` + `TaskSnapshotCacheStore`)**:
    - Hooks `TaskSnapshotController` (`recordSnapshot`, `createSnapshot`, `lambda$getRecordSnapshotSupplier$0`), `AbsAppSnapshotController` (`recordSnapshotInner`, `prepareTaskSnapshot`, `snapshot`, `createSnapshot`, `lambda$recordSnapshotInner$0`), and `TaskSnapshotCache`/`SnapshotCache` (`putSnapshot`).
-   - Captures `TaskSnapshot` and `ScreenshotHardwareBuffer` into `TaskSnapshotCacheStore` (24-entry LRU) with bounded runtime telemetry so diagnostics show every hit or unreadable-buffer failure.
+   - Captures `TaskSnapshot` and `ScreenshotHardwareBuffer` into `TaskSnapshotCacheStore` (24-entry LRU) by synchronously copying `HardwareBuffer` + `ColorSpace` into `Bitmap.Config.ARGB_8888` without closing `system_server`'s buffer, then encoding `WEBP_LOSSY` bytes for `IRecentsSession.getTaskSnapshotBytes`.
+
+## Regression Guards
+
+- Never short-circuit `TaskSnapshotBridge` on `result != null` without verifying `SnapshotImageCodec.hasUsablePayload(result)`.
+- Never call `HardwareBuffer.close()` on a live `TaskSnapshot` buffer inside `system_server` hooks.
+- Never reintroduce `ActivityTaskManagerService.takeTaskSnapshot(int, boolean)` or `getTaskSnapshot(int, boolean)` as primary paths on Android 17+, and never cast `TaskSnapshot.getSnapshot()` (`GraphicBuffer`) to `HardwareBuffer`.

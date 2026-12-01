@@ -52,8 +52,10 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
 
 ## Grid Recents entrance
 
-- Grid cards animate from a slightly reduced scale and a lower offset into their final tile positions.
-- Each card is delayed by 42 ms relative to its predecessor, with a 190–250 ms overlapping settle. The stagger is keyed by task identity and does not alter Deck mode or task ordering.
+- On first entry, only the first six grid cards animate from a slightly reduced scale and a lower offset into their final tile positions.
+- The initial cards are staggered by 42 ms with a 190–250 ms overlapping settle. A saveable per-task gate consumes the entrance once, so cards composed later during lazy scrolling or recycled back into the viewport appear immediately.
+- Lazy grid scrolling does not apply item-placement entrance animations. App icon and label sit above the snapshot thumbnail; the thumbnail surface uses a directional gradient border and a drop shadow.
+- Switching between Grid and Deck uses a vertical slide with a restrained scale change rather than a fade.
 
 ## Android 17 `TaskSnapshot` invariants
 

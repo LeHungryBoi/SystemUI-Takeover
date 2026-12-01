@@ -255,7 +255,9 @@ class TakeoverHomeViewModel : ViewModel() {
             resolved.pageCount != runCatching { org.json.JSONObject(stored).optInt("pageCount", resolved.pageCount) }
                 .getOrDefault(resolved.pageCount) ||
             resolved.homePageIndex != runCatching { org.json.JSONObject(stored).optInt("homePageIndex", resolved.homePageIndex) }
-                .getOrDefault(resolved.homePageIndex)
+                .getOrDefault(resolved.homePageIndex) ||
+            resolved.columns != runCatching { org.json.JSONObject(stored).optInt("columns", resolved.columns) }
+                .getOrDefault(resolved.columns)
         if (storedLayoutNeedsNormalization) persistWorkspace(context)
     }
 

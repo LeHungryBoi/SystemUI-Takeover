@@ -50,14 +50,14 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.EdgeX" />
+            android:theme="@style/Theme.EdgeX.TakeoverRedirect" />
 
         <activity
             android:name=".ui.CustomRecentsActivity"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.EdgeX.RecentsOverlay" />
+            android:theme="@style/Theme.EdgeX.TakeoverRedirect" />
 
         <activity
             android:name="com.example.MainActivity"

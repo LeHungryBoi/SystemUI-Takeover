@@ -23,7 +23,7 @@ data class LauncherLayoutSnapshot(
     val homePageIndex: Int,
     val pages: List<List<LauncherWorkspaceItem>>,
     val columns: Int = 6,
-    val dockApps: List<LaunchableAppEntry> = emptyList(),
+    val dockItems: List<LauncherWorkspaceItem> = emptyList(),
 )
 
 data class LauncherLayoutRestoreResult(
@@ -48,7 +48,7 @@ object LauncherLayoutBackup {
                 put(JSONArray().apply { page.forEach { put(encodeItem(it)) } })
             }
         })
-        put("dock", JSONArray().apply { layout.dockApps.forEach { put(encodeApp(it)) } })
+        put("dock", JSONArray().apply { layout.dockItems.forEach { put(encodeItem(it)) } })
     }.toString(2)
 
     fun decode(
@@ -116,8 +116,8 @@ object LauncherLayoutBackup {
         }
         val dockJson = root.optJSONArray("dock") ?: JSONArray()
         val dock = (0 until dockJson.length()).mapNotNull { index ->
-            resolveApp(dockJson.optJSONObject(index) ?: return@mapNotNull null)
-        }.distinctBy { it.packageName }
+            parseItem(dockJson.optJSONObject(index) ?: return@mapNotNull null)
+        }.filterNot { it.isSpacer }
 
         return LauncherLayoutRestoreResult(
             layout = LauncherLayoutSnapshot(
@@ -125,7 +125,7 @@ object LauncherLayoutBackup {
                 homePageIndex = root.optInt("homePageIndex", 1).coerceIn(0, requestedCount - 1),
                 pages = pages,
                 columns = root.optInt("columns", DEFAULT_COLUMNS).coerceIn(MIN_COLUMNS, MAX_COLUMNS),
-                dockApps = dock,
+                dockItems = dock,
             ),
             missingApps = missing.toList(),
         )

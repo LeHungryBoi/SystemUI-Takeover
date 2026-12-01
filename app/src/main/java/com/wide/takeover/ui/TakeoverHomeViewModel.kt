@@ -61,6 +61,7 @@ class TakeoverHomeViewModel : ViewModel() {
     private var firstRecentsCardBounds: Rect? = null
 
     private var appsLoaded = false
+    private var appsCatalogLoaded = false
     private var snapshotJob: Job? = null
     private var boundsPushJob: Job? = null
     private var sessionObserverJob: Job? = null
@@ -210,6 +211,7 @@ class TakeoverHomeViewModel : ViewModel() {
     }
 
     private fun applyLauncherLayout(context: Context, pageCount: Int) {
+        if (!appsCatalogLoaded) return
         val current = _uiState.value
         val stored = LauncherLayoutBackup.readRaw(context)
         val layout = if (!stored.isNullOrBlank()) {
@@ -466,6 +468,7 @@ class TakeoverHomeViewModel : ViewModel() {
                 )
             }
 
+            appsCatalogLoaded = true
             _uiState.update { current ->
                 current.copy(
                     dockApps = emptyList(),

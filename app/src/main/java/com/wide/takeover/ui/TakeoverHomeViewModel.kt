@@ -251,13 +251,17 @@ class TakeoverHomeViewModel : ViewModel() {
         if (current.homePageIndex != resolved.homePageIndex) {
             context.putConfig(AppConfig.LAUNCHER_HOME_PAGE_INDEX, resolved.homePageIndex.toString())
         }
-        val storedLayoutNeedsNormalization = stored.isNullOrBlank() ||
-            resolved.pageCount != runCatching { org.json.JSONObject(stored).optInt("pageCount", resolved.pageCount) }
-                .getOrDefault(resolved.pageCount) ||
-            resolved.homePageIndex != runCatching { org.json.JSONObject(stored).optInt("homePageIndex", resolved.homePageIndex) }
-                .getOrDefault(resolved.homePageIndex) ||
-            resolved.columns != runCatching { org.json.JSONObject(stored).optInt("columns", resolved.columns) }
-                .getOrDefault(resolved.columns)
+        val storedJson = stored?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { org.json.JSONObject(raw) }.getOrNull()
+        }
+        val storedPageCount = storedJson?.optInt("pageCount", resolved.pageCount) ?: resolved.pageCount
+        val storedHomePage = storedJson?.optInt("homePageIndex", resolved.homePageIndex)
+            ?: resolved.homePageIndex
+        val storedColumns = storedJson?.optInt("columns", resolved.columns) ?: resolved.columns
+        val storedLayoutNeedsNormalization = storedJson == null ||
+            resolved.pageCount != storedPageCount ||
+            resolved.homePageIndex != storedHomePage ||
+            resolved.columns != storedColumns
         if (storedLayoutNeedsNormalization) persistWorkspace(context)
     }
 

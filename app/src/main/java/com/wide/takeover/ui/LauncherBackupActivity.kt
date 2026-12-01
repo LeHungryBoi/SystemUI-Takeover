@@ -146,7 +146,7 @@ class LauncherBackupActivity : ComponentActivity() {
                 targetPageCount = pageCount,
             )
             LauncherLayoutBackup.save(this, restored.layout)
-            putConfig(
+            this.putConfig(
                 AppConfig.LAUNCHER_HOME_PAGE_INDEX,
                 restored.layout.homePageIndex.toString(),
             )

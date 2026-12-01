@@ -54,6 +54,8 @@ internal fun LauncherAppDrawer(
     currentPage: Int,
     onLaunchApp: (LaunchableAppEntry, Rect?) -> Unit,
     onPinApp: (LaunchableAppEntry, Int) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     onReportIconBounds: (String, Rect) -> Unit,
     onOpenBackup: () -> Unit,
     onDismiss: () -> Unit,
@@ -102,21 +104,53 @@ internal fun LauncherAppDrawer(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         androidx.compose.material3.TextButton(onClick = onOpenBackup) {
-                            Text(stringResource(R.string.launcher_backup_button))
+                            Text(stringResource(R.string.launcher_backup_button), fontSize = 12.sp)
+                        }
+                        androidx.compose.material3.TextButton(onClick = onOpenSettings) {
+                            Text(stringResource(R.string.launcher_settings_button), fontSize = 12.sp)
                         }
                         androidx.compose.material3.TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.compose_back))
+                            Text(stringResource(R.string.compose_back), fontSize = 12.sp)
                         }
                     }
                 }
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 76.dp),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(state.allApps, key = { it.packageName }) { entry ->
+                androidx.compose.material3.OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = onSearchChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.hint_search_apps)) },
+                )
+                val visibleApps = remember(state.allApps, state.searchQuery) {
+                    val query = state.searchQuery.trim().lowercase()
+                    if (query.isEmpty()) state.allApps else state.allApps.filter { entry ->
+                        entry.label.lowercase().contains(query) ||
+                            entry.packageName.lowercase().contains(query)
+                    }
+                }
+                if (visibleApps.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.compose_no_matching_apps),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 76.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                    items(visibleApps, key = { it.packageName }) { entry ->
                         DrawerAppTile(
                             entry = entry,
                             icon = state.appIcons[entry.packageName],
@@ -125,6 +159,7 @@ internal fun LauncherAppDrawer(
                             onPin = { onPinApp(entry, currentPage) },
                             onReportBounds = { onReportIconBounds(entry.packageName, it) },
                         )
+                    }
                     }
                 }
             }

@@ -22,6 +22,7 @@ data class LauncherLayoutSnapshot(
     val pageCount: Int,
     val homePageIndex: Int,
     val pages: List<List<LauncherWorkspaceItem>>,
+    val columns: Int = DEFAULT_COLUMNS,
     val dockApps: List<LaunchableAppEntry> = emptyList(),
 )
 
@@ -32,11 +33,15 @@ data class LauncherLayoutRestoreResult(
 
 object LauncherLayoutBackup {
     const val SCHEMA_VERSION = 1
+    const val DEFAULT_COLUMNS = 6
+    const val MIN_COLUMNS = 3
+    const val MAX_COLUMNS = 8
     private const val PREF_KEY = "launcher_layout_backup_json"
 
     fun encode(layout: LauncherLayoutSnapshot): String = JSONObject().apply {
         put("schemaVersion", SCHEMA_VERSION)
         put("pageCount", layout.pages.size.coerceIn(1, 7))
+        put("columns", layout.columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
         put("homePageIndex", layout.homePageIndex.coerceIn(0, (layout.pages.size - 1).coerceAtLeast(0)))
         put("pages", JSONArray().apply {
             layout.pages.forEach { page ->
@@ -116,6 +121,7 @@ object LauncherLayoutBackup {
                 pageCount = requestedCount,
                 homePageIndex = root.optInt("homePageIndex", 1).coerceIn(0, requestedCount - 1),
                 pages = pages,
+                columns = root.optInt("columns", DEFAULT_COLUMNS).coerceIn(MIN_COLUMNS, MAX_COLUMNS),
                 dockApps = dock,
             ),
             missingApps = missing.toList(),

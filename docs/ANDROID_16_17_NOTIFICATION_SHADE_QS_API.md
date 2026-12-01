@@ -60,11 +60,13 @@ There are two separate layers. Do not treat them as one global service.
 An app advertises a third-party tile by declaring an exported TileService with an intent filter for TileService.ACTION_QS_TILE and android:permission="android.permission.BIND_QUICK_SETTINGS_TILE". PackageManager indexes that service declaration. AOSP SystemUI's TileQueryHelper.addPackageTiles() discovers candidates using the same PackageManager query:
 
 ```kotlin
-val matches = packageManager.queryIntentServicesAsUser(
+val matches = XposedHelpers.callMethod(
+    packageManager,
+    "queryIntentServicesAsUser",
     Intent(TileService.ACTION_QS_TILE),
     0,
     currentUserId,
-)
+) as List<ResolveInfo>
 
 val candidates = matches.mapNotNull { resolveInfo ->
     val service = resolveInfo.serviceInfo ?: return@mapNotNull null
@@ -76,7 +78,7 @@ val candidates = matches.mapNotNull { resolveInfo ->
 }
 ```
 
-- This returns services that declare the QS action for the requested Android user. It is the correct place to discover available candidates; no manifest scraping or separate third-party app database is needed.
+- This returns services that declare the QS action for the requested Android user. It is the correct place to discover available candidates; no manifest scraping or separate third-party app database is needed. The three-argument queryIntentServicesAsUser overload is a hidden/System API (and requires INTERACT_ACROSS_USERS for cross-user queries), so normal compileSdk app code cannot assume it is directly callable. This project can isolate the call in its system_server/Xposed adapter; keep the hidden call out of UI code.
 - Use the active/current user ID, not UserHandle.myUserId() by assumption. SystemUI's implementation uses UserTracker.getUserId(). system_server itself runs as the system user, which is not necessarily the foreground user. Query and bind for the same user.
 - Filter on the service's required BIND_QUICK_SETTINGS_TILE permission, and handle disabled, missing, unavailable, or icon-less components. AOSP's customizer also excludes components already in its stock-tile list.
 - TileQueryHelper can display an unselected candidate using the manifest label and icon. It does not need to bind every discovered app merely to populate the add-tile picker.
@@ -101,7 +103,7 @@ TileServices is therefore the central runtime host for currently-added tiles, bu
 
 ### 4. Permission and what this project can do
 
-AOSP declares android.permission.BIND_QUICK_SETTINGS_TILE with protectionLevel="signature". This is a service-binding permission, not a runtime permission prompt. The tile provider declares it on its service; the trusted system host is allowed to bind. The android/system_server process has the platform system identity, so the Takeover hook can use its system_server context to perform the same discovery and, subject to the target ROM's checks, bind to provider services. Do not move this binding into the ordinary com.wide.takeover app process and expect it to inherit the system permission.
+AOSP declares android.permission.BIND_QUICK_SETTINGS_TILE as a signature-protected service-binding permission (the current AOSP main manifest also carries the recents protection flag). It is not a runtime permission prompt. The tile provider declares it on its service; the trusted system host is allowed to bind. The android/system_server process has the platform system identity, so the Takeover hook can use its system_server context to perform the same discovery and, subject to the target ROM's checks, bind to provider services. Do not move this binding into the ordinary com.wide.takeover app process and expect it to inherit the system permission.
 
 When code is entered through a Binder callback, clear the incoming Binder identity around PackageManager/bind operations if the call must run as the system host, and always restore it in finally. Do not assume LSPosed injection alone changes the calling UID.
 
@@ -129,7 +131,8 @@ Do not start by merely listing queryIntentServicesAsUser() results and treating 
 - [TileServices: SystemUI Binder host](https://android.googlesource.com/platform/frameworks/base/+/b18dd359a5f4/packages/SystemUI/src/com/android/systemui/qs/external/TileServices.java)
 - [TileLifecycleManager: service binding and lifecycle](https://android.googlesource.com/platform/frameworks/base/+/master/packages/SystemUI/src/com/android/systemui/qs/external/TileLifecycleManager.java)
 - [TileService public framework implementation (Android 16 QPR2)](https://android.googlesource.com/platform/frameworks/base/+/android16-qpr2-release/core/java/android/service/quicksettings/TileService.java)
-- [BIND_QUICK_SETTINGS_TILE permission declaration](https://android.googlesource.com/platform/frameworks/base/+/c1a90f3a96af/core/res/AndroidManifest.xml)
+- [BIND_QUICK_SETTINGS_TILE permission declaration (AOSP main; verify the protection flags on the target ROM)](https://android.googlesource.com/platform/frameworks/base/+/main/core/res/AndroidManifest.xml)
+- [PackageManager.queryIntentServicesAsUser hidden/System API](https://android.googlesource.com/platform/frameworks/base/+/main/core/java/android/content/pm/PackageManager.java)
 
 
 ## Permission model: do not overgeneralize

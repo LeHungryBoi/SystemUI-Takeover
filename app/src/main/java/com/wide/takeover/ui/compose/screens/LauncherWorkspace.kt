@@ -135,7 +135,13 @@ fun LauncherWorkspace(
     var edgeFraction by remember { mutableFloatStateOf(0f) }
     var appDrawerOpen by remember { mutableStateOf(false) }
     var openedFolder by remember { mutableStateOf<LauncherFolderEntry?>(null) }
-    BackHandler(enabled = appDrawerOpen) { appDrawerOpen = false }
+    BackHandler(enabled = appDrawerOpen || state.searchQuery.isNotBlank()) {
+        when {
+            appDrawerOpen && state.searchQuery.isNotBlank() -> onUpdateSearchQuery("")
+            appDrawerOpen -> appDrawerOpen = false
+            else -> onUpdateSearchQuery("")
+        }
+    }
 
     val recentsVisible = sceneProgress > 0.02f
     LaunchedEffect(recentsVisible) {
@@ -239,15 +245,6 @@ fun LauncherWorkspace(
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-        LauncherTopBar(
-            searchQuery = state.searchQuery,
-            currentPage = pagerState.currentPage,
-            pageCount = pageCount,
-            isHomePage = isOnHomePage,
-            onSearchChange = onUpdateSearchQuery,
-            onPinHomePage = { onSetHomePage(pagerState.currentPage) },
-            onOpenSettings = onOpenSettings,
-        )
 
         Box(
             modifier = Modifier
@@ -255,43 +252,6 @@ fun LauncherWorkspace(
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            if (state.searchQuery.isNotBlank()) {
-                val filtered = remember(state.allApps, state.searchQuery) {
-                    val q = state.searchQuery.trim().lowercase()
-                    state.allApps.filter {
-                        it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
-                    }
-                }
-                if (filtered.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.compose_no_matching_apps),
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = 560.dp),
-                    ) {
-                        items(filtered, key = { it.packageName }) { entry ->
-                            LauncherAppTile(
-                                entry = entry,
-                                icon = state.appIcons[entry.packageName],
-                                showLabel = true,
-                                reportBounds = true,
-                                onReportBounds = onReportIconBounds,
-                                onClick = { rect -> onLaunchApp(entry, rect) },
-                            )
-                        }
-                    }
-                }
-            } else {
                 HorizontalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
@@ -356,13 +316,13 @@ fun LauncherWorkspace(
                         }
                     }
                 }
-            }
         }
 
-        if (state.searchQuery.isBlank() && pageCount > 1) {
+        if (pageCount > 1) {
             PageIndicatorRow(
                 currentPage = pagerState.currentPage,
                 homePageIndex = state.homePageIndex,
+                onSetHomePage = onSetHomePage,
                 pageCount = pageCount,
             )
         }
@@ -372,7 +332,7 @@ fun LauncherWorkspace(
             appIcons = state.appIcons,
             onLaunchDockApp = { entry, rect -> onLaunchApp(entry, rect) },
             onReportIconBounds = onReportIconBounds,
-            onOpenAppDrawer = { appDrawerOpen = !appDrawerOpen },
+            onOpenAppDrawer = { appDrawerOpen = true; onUpdateSearchQuery("") },
             onOpenWallpaperSettings = onOpenWallpaperSettings,
             onOpenRecents = onOpenRecents,
         )
@@ -430,12 +390,19 @@ fun LauncherWorkspace(
                 onPinApp(entry, targetPage)
                 appDrawerOpen = false
             },
+            onSearchChange = onUpdateSearchQuery,
+            onOpenSettings = {
+                appDrawerOpen = false
+                onUpdateSearchQuery("")
+                onOpenSettings()
+            },
             onReportIconBounds = onReportIconBounds,
             onOpenBackup = {
                 appDrawerOpen = false
+                onUpdateSearchQuery("")
                 onOpenLayoutBackup()
             },
-            onDismiss = { appDrawerOpen = false },
+            onDismiss = { appDrawerOpen = false; onUpdateSearchQuery("") },
         )
     }
     }

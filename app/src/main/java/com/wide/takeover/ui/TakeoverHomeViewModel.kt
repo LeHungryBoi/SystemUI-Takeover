@@ -498,13 +498,13 @@ class TakeoverHomeViewModel : ViewModel() {
                 )
             }
 
-            appsCatalogLoaded = true
             _uiState.update { current ->
                 current.copy(
                     dockItems = emptyList(),
                     allApps = entries.sortedBy { it.label.lowercase() },
                 )
             }
+            appsCatalogLoaded = true
             appContext?.let { context ->
                 val pageCount = WallpaperRepository.getInstance(context).appState.value.calibration.pageCount
                 applyLauncherLayout(context, pageCount)

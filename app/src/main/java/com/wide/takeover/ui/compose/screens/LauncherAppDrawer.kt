@@ -107,7 +107,7 @@ internal fun LauncherAppDrawer(
                             Text(stringResource(R.string.launcher_backup_button), fontSize = 12.sp)
                         }
                         androidx.compose.material3.TextButton(onClick = onOpenSettings) {
-                            Text(stringResource(R.string.launcher_settings_button), fontSize = 12.sp)
+                            Text(stringResource(R.string.launcher_open_settings), fontSize = 12.sp)
                         }
                         androidx.compose.material3.TextButton(onClick = onDismiss) {
                             Text(stringResource(R.string.compose_back), fontSize = 12.sp)

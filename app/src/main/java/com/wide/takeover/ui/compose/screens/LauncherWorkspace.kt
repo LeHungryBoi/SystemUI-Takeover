@@ -79,8 +79,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.wide.takeover.R
 import com.wide.takeover.ui.LaunchableAppEntry
+import com.wide.takeover.ui.LauncherFolderEntry
 import com.wide.takeover.ui.TakeoverHomeUiState
 import com.wide.takeover.ui.compose.components.EdgeXIcons
 import com.wide.takeover.ui.compose.theme.LocalEdgeXColors
@@ -100,6 +102,7 @@ fun LauncherWorkspace(
     onUpdateSearchQuery: (String) -> Unit,
     onOpenRecents: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLayoutBackup: () -> Unit,
     onOpenWallpaperSettings: () -> Unit,
     onPinApp: (LaunchableAppEntry, Int) -> Unit,
     onClearIconBounds: () -> Unit,
@@ -119,6 +122,7 @@ fun LauncherWorkspace(
     val edgeAnim = remember { Animatable(0f) }
     var edgeFraction by remember { mutableFloatStateOf(0f) }
     var appDrawerOpen by remember { mutableStateOf(false) }
+    var openedFolder by remember { mutableStateOf<LauncherFolderEntry?>(null) }
     BackHandler(enabled = appDrawerOpen) { appDrawerOpen = false }
 
     val recentsVisible = sceneProgress > 0.02f
@@ -266,9 +270,9 @@ fun LauncherWorkspace(
                         .fillMaxSize()
                         .nestedScroll(edgeNestedScroll),
                 ) { pageIndex ->
-                    val pageApps = state.workspacePages.getOrElse(pageIndex) { emptyList() }
+                    val pageItems = state.workspacePages.getOrElse(pageIndex) { emptyList() }
                     val isVisiblePage = pageIndex == pagerState.currentPage
-                    if (pageApps.isEmpty()) {
+                    if (pageItems.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -294,15 +298,24 @@ fun LauncherWorkspace(
                                 .fillMaxSize()
                                 .widthIn(max = 560.dp),
                         ) {
-                            items(pageApps, key = { it.packageName }) { entry ->
-                                LauncherAppTile(
-                                    entry = entry,
-                                    icon = state.appIcons[entry.packageName],
-                                    showLabel = true,
-                                    reportBounds = isVisiblePage,
-                                    onReportBounds = onReportIconBounds,
-                                    onClick = { rect -> onLaunchApp(entry, rect) },
-                                )
+                            items(pageItems, key = { it.id }) { item ->
+                                val entry = item.app
+                                val folder = item.folder
+                                when {
+                                    entry != null -> LauncherAppTile(
+                                        entry = entry,
+                                        icon = state.appIcons[entry.packageName],
+                                        showLabel = true,
+                                        reportBounds = isVisiblePage,
+                                        onReportBounds = onReportIconBounds,
+                                        onClick = { rect -> onLaunchApp(entry, rect) },
+                                    )
+                                    folder != null -> LauncherFolderTile(
+                                        folder = folder,
+                                        icons = state.appIcons,
+                                        onClick = { openedFolder = folder },
+                                    )
+                                }
                             }
                         }
                     }
@@ -326,6 +339,45 @@ fun LauncherWorkspace(
         }
     }
 
+    if (openedFolder != null) {
+        val folder = openedFolder!!
+        Dialog(onDismissRequest = { openedFolder = null }) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = Color(0xF21A1D24),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(folder.label, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        contentPadding = PaddingValues(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.heightIn(max = 420.dp),
+                    ) {
+                        items(folder.apps, key = { it.packageName }) { entry ->
+                            LauncherAppTile(
+                                entry = entry,
+                                icon = state.appIcons[entry.packageName],
+                                showLabel = true,
+                                reportBounds = true,
+                                onReportBounds = onReportIconBounds,
+                                onClick = { rect ->
+                                    openedFolder = null
+                                    onLaunchApp(entry, rect)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (appDrawerOpen) {
         LauncherAppDrawer(
             state = state,
@@ -339,6 +391,7 @@ fun LauncherWorkspace(
                 appDrawerOpen = false
             },
             onReportIconBounds = onReportIconBounds,
+            onOpenBackup = onOpenLayoutBackup,
             onDismiss = { appDrawerOpen = false },
         )
     }
@@ -604,6 +657,69 @@ private fun LauncherDockAction(
                 maxLines = 1,
             )
         }
+    }
+}
+
+@Composable
+private fun LauncherFolderTile(
+    folder: LauncherFolderEntry,
+    icons: Map<String, ImageBitmap?>,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .widthIn(min = 48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xA6131822),
+            border = BorderStroke(1.dp, LauncherPillBorder),
+        ) {
+            Column(
+                modifier = Modifier.padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                folder.apps.take(4).chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        row.forEach { app ->
+                            val icon = icons[app.packageName]
+                            if (icon != null) {
+                                Image(
+                                    bitmap = icon,
+                                    contentDescription = app.label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 9.sp)
+                                }
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        Text(
+            text = folder.label,
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       # Keep the debug signing key stable between runs so users can install
       # newer APKs over older ones. The cache is scoped by branch; main builds

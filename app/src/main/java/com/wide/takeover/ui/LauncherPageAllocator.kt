@@ -15,43 +15,28 @@ data class LauncherLayoutPlan(
 )
 
 /**
- * Arranges launchable apps into a bottom dock and >= 2 workspace pages
- * so Page 2 (index 1) works immediately as the default Home screen.
+ * A conventional home screen: installed apps are never auto-pinned. The workspace is
+ * populated only by the package -> page assignments explicitly saved by the user.
  */
 object LauncherPageAllocator {
-    const val DEFAULT_DOCK_SIZE = 4
-    const val DEFAULT_PAGE_CAPACITY = 16
-
     fun allocate(
         allApps: List<LaunchableAppEntry>,
         requestedHomePageIndex: Int = AppConfig.LAUNCHER_HOME_PAGE_DEFAULT,
-        dockSize: Int = DEFAULT_DOCK_SIZE,
-        pageCapacity: Int = DEFAULT_PAGE_CAPACITY,
+        pageCount: Int = 3,
+        pinnedAppPages: Map<String, Int> = emptyMap(),
     ): LauncherLayoutPlan {
-        val sorted = allApps.sortedBy { it.label.lowercase() }
-        val dockCount = dockSize.coerceAtLeast(0).coerceAtMost(sorted.size)
-        val dockApps = sorted.take(dockCount)
-        val remaining = sorted.drop(dockCount)
-
-        val capacity = pageCapacity.coerceAtLeast(4)
-        val pages: List<List<LaunchableAppEntry>> = when {
-            remaining.isEmpty() -> listOf(emptyList(), emptyList())
-            remaining.size == 1 -> listOf(emptyList(), remaining)
-            remaining.size <= capacity -> {
-                val firstPageCount = remaining.size / 2
-                listOf(
-                    remaining.take(firstPageCount),
-                    remaining.drop(firstPageCount),
-                )
+        val safePageCount = pageCount.coerceIn(1, 7)
+        val sortedApps = allApps.sortedBy { it.label.lowercase() }
+        val pages = List(safePageCount) { pageIndex ->
+            sortedApps.filter { entry ->
+                val pinnedPage = pinnedAppPages[entry.packageName] ?: return@filter false
+                pinnedPage.coerceIn(0, safePageCount - 1) == pageIndex
             }
-            else -> remaining.chunked(capacity)
         }
-
-        val safeHomeIndex = resolveHomePageIndex(requestedHomePageIndex, pages.size)
         return LauncherLayoutPlan(
-            dockApps = dockApps,
+            dockApps = emptyList(),
             pages = pages,
-            homePageIndex = safeHomeIndex,
+            homePageIndex = resolveHomePageIndex(requestedHomePageIndex, safePageCount),
         )
     }
 

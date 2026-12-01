@@ -75,6 +75,7 @@ data class HomeCallbacks(
     val setAppTransitionScaleRotate: (Boolean) -> Unit,
     val setAppTransitionAngleDeg: (Int) -> Unit,
     val setAppTransitionDurationMs: (Int) -> Unit,
+    val setAppTransitionStyle: (String) -> Unit,
 )
 
 private data class HapticFeedbackType(
@@ -373,8 +374,10 @@ private fun AdvancedSettings(state: HomeUiState, callbacks: HomeCallbacks) {
         open = showTransitionSheet,
         selectedAngleDeg = state.appTransitionAngleDeg,
         selectedDurationMs = state.appTransitionDurationMs,
+        selectedStyle = state.appTransitionStyle,
         onSelectAngle = callbacks.setAppTransitionAngleDeg,
         onSelectDuration = callbacks.setAppTransitionDurationMs,
+        onSelectStyle = callbacks.setAppTransitionStyle,
         onDismiss = { showTransitionSheet = false },
     )
 
@@ -420,11 +423,15 @@ private fun AdvancedSettings(state: HomeUiState, callbacks: HomeCallbacks) {
         EdgeXRow(
             title = stringResource(R.string.menu_app_transition_scale_rotate),
             subtitle = if (state.appTransitionScaleRotate) {
-                stringResource(
-                    R.string.menu_app_transition_scale_rotate_summary,
-                    state.appTransitionAngleDeg,
-                    state.appTransitionDurationMs,
-                )
+                if (state.appTransitionStyle == "seamless_morph") {
+                    stringResource(R.string.menu_app_transition_morph_summary, state.appTransitionDurationMs)
+                } else {
+                    stringResource(
+                        R.string.menu_app_transition_scale_rotate_summary,
+                        state.appTransitionAngleDeg,
+                        state.appTransitionDurationMs,
+                    )
+                }
             } else {
                 stringResource(R.string.menu_app_transition_scale_rotate_off)
             },
@@ -453,8 +460,10 @@ private fun AppTransitionParamsSheet(
     open: Boolean,
     selectedAngleDeg: Int,
     selectedDurationMs: Int,
+    selectedStyle: String,
     onSelectAngle: (Int) -> Unit,
     onSelectDuration: (Int) -> Unit,
+    onSelectStyle: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val angleOptions = listOf(25, 45, 90, 180, 360)
@@ -465,6 +474,34 @@ private fun AppTransitionParamsSheet(
         title = stringResource(R.string.app_transition_sheet_title),
         onDismissRequest = onDismiss,
     ) {
+        Text(
+            text = stringResource(R.string.app_transition_style_label),
+            color = LocalEdgeXColors.current.onSurfaceDim,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        )
+        EdgeXListGroup {
+            EdgeXRow(
+                title = stringResource(R.string.app_transition_style_classic),
+                onClick = { onSelectStyle("classic") },
+            ) {
+                if (selectedStyle != "seamless_morph") {
+                    EdgeXIcon(EdgeXIcons.Check, contentDescription = null, tint = LocalEdgeXColors.current.accent)
+                }
+            }
+            EdgeXDivider()
+            EdgeXRow(
+                title = stringResource(R.string.app_transition_style_morph),
+                subtitle = stringResource(R.string.app_transition_style_morph_desc),
+                onClick = { onSelectStyle("seamless_morph") },
+            ) {
+                if (selectedStyle == "seamless_morph") {
+                    EdgeXIcon(EdgeXIcons.Check, contentDescription = null, tint = LocalEdgeXColors.current.accent)
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
         Text(
             text = stringResource(R.string.app_transition_angle_label),
             color = LocalEdgeXColors.current.onSurfaceDim,

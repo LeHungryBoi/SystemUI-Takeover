@@ -434,6 +434,7 @@ internal object AppTransitionHook {
 
         val durationMs = AppTransitionPolicy.resolveDurationMs(configProvider)
         val maxAngle = AppTransitionPolicy.resolveRotationDegrees(configProvider)
+        val transitionStyle = AppTransitionPolicy.resolveStyle(configProvider)
         val fullBounds = TransitionOriginRegistry.toBoundsRect(primary.bounds)
         val anchorBounds = when (plan.kind) {
             AppTransitionPolicy.TransitionKind.OPEN_APP,
@@ -442,6 +443,11 @@ internal object AppTransitionHook {
                     ?: TransitionOriginRegistry.getIconBounds(primary.packageName)
             AppTransitionPolicy.TransitionKind.CLOSE_APP ->
                 TransitionOriginRegistry.getIconBounds(primary.packageName)
+                    ?: if (transitionStyle == AppTransitionPolicy.TransitionStyle.SEAMLESS_MORPH) {
+                        AppTransitionPolicy.bottomDrawerTarget(fullBounds)
+                    } else {
+                        null
+                    }
             AppTransitionPolicy.TransitionKind.IGNORE -> null
         }
 
@@ -461,6 +467,7 @@ internal object AppTransitionHook {
                         maxRotationDegrees = maxAngle,
                         fullBounds = fullBounds,
                         anchorBounds = anchorBounds,
+                        style = transitionStyle,
                     )
                     applyFrameToTransaction(
                         tx = initialTx,
@@ -507,6 +514,7 @@ internal object AppTransitionHook {
                             maxRotationDegrees = maxAngle,
                             fullBounds = fullBounds,
                             anchorBounds = anchorBounds,
+                            style = transitionStyle,
                         )
 
                         val frameTx = SurfaceControl.Transaction()
@@ -582,6 +590,8 @@ internal object AppTransitionHook {
                 leash = primary.leash,
                 bounds = primary.bounds,
                 scale = frame.primaryScale,
+                scaleX = frame.primaryScaleX ?: frame.primaryScale,
+                scaleY = frame.primaryScaleY ?: frame.primaryScale,
                 rotationDeg = frame.primaryRotationDeg,
                 alpha = frame.primaryAlpha,
                 cornerRadiusPx = frame.primaryCornerRadiusPx,
@@ -599,6 +609,8 @@ internal object AppTransitionHook {
         leash: SurfaceControl,
         bounds: Rect,
         scale: Float,
+        scaleX: Float = scale,
+        scaleY: Float = scale,
         rotationDeg: Float,
         alpha: Float,
         cornerRadiusPx: Float,
@@ -618,7 +630,7 @@ internal object AppTransitionHook {
         val targetCy = if (!overrideCenterY.isNaN()) overrideCenterY else bounds.top + cy
         matrix.reset()
         matrix.postTranslate(-cx, -cy)
-        matrix.postScale(scale, scale)
+        matrix.postScale(scaleX, scaleY)
         if (rotationDeg != 0f) {
             matrix.postRotate(rotationDeg)
         }

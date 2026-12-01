@@ -12,6 +12,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.wide.takeover.config.TakeoverSessionHolder
@@ -29,6 +32,7 @@ import com.wide.takeover.hook.RecentTasksController
 import com.wide.takeover.hook.UnifiedGestureTransitionController
 import com.wide.takeover.recents.RecentTaskItem
 import com.wide.takeover.ui.LaunchableAppEntry
+import com.example.render.LauncherWallpaperSurfaceView
 import com.wide.takeover.ui.TakeoverHomeUiState
 import com.wide.takeover.ui.compose.theme.LocalEdgeXColors
 import kotlinx.coroutines.launch
@@ -47,6 +51,9 @@ fun TakeoverHomeScreen(
     onRefreshTasks: () -> Unit,
     onExportDiagnostics: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWallpaperSettings: () -> Unit,
+    onPinApp: (LaunchableAppEntry, Int) -> Unit,
+    onClearIconBounds: () -> Unit,
     onReportIconBounds: (String, Rect) -> Unit,
     onReportFirstRecentsCardBounds: (Rect?) -> Unit,
 ) {
@@ -61,6 +68,9 @@ fun TakeoverHomeScreen(
     var activeScrubMode by remember { mutableIntStateOf(RecentTasksController.MODE_RECENTS) }
     var didInitialHomeSync by remember { mutableStateOf(false) }
 
+    var wallpaperSurface by remember { mutableStateOf<LauncherWallpaperSurfaceView?>(null) }
+    var wallpaperEdgeFraction by remember { mutableFloatStateOf(0f) }
+
     val pageCount = state.workspacePages.size.coerceAtLeast(1)
     val pagerState = rememberPagerState(
         initialPage = state.homePageIndex.coerceIn(0, pageCount - 1),
@@ -72,6 +82,14 @@ fun TakeoverHomeScreen(
             dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMediumLow,
         )
+    }
+
+    LaunchedEffect(pagerState, wallpaperSurface) {
+        snapshotFlow {
+            pagerState.currentPage + pagerState.currentPageOffsetFraction to wallpaperEdgeFraction
+        }.collect { (position, edgeFraction) ->
+            wallpaperSurface?.setLauncherPagePosition(position, edgeFraction)
+        }
     }
 
     LaunchedEffect(state.homePageIndex, state.allApps.isNotEmpty(), pageCount) {
@@ -191,6 +209,13 @@ fun TakeoverHomeScreen(
                 ),
             ),
     ) {
+        AndroidView(
+            factory = { viewContext ->
+                LauncherWallpaperSurfaceView(viewContext).also { wallpaperSurface = it }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
         LauncherWorkspace(
             state = state,
             pagerState = pagerState,
@@ -202,7 +227,11 @@ fun TakeoverHomeScreen(
                 scope.launch { recentsProgress.animateTo(1f, settleSpring) }
             },
             onOpenSettings = onOpenSettings,
+            onOpenWallpaperSettings = onOpenWallpaperSettings,
+            onPinApp = onPinApp,
+            onClearIconBounds = onClearIconBounds,
             onReportIconBounds = onReportIconBounds,
+            onEdgePullChanged = { wallpaperEdgeFraction = it },
             onScrubRecentsDelta = { dragAmount ->
                 scope.launch {
                     val delta = (-dragAmount / dragRangePx)

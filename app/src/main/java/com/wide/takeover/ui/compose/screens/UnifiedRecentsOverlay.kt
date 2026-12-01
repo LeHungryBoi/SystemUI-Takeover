@@ -92,6 +92,7 @@ import com.wide.takeover.ui.TakeoverHomeUiState
 import com.wide.takeover.ui.compose.components.EdgeXIcons
 import com.wide.takeover.ui.compose.theme.LocalEdgeXColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -211,6 +212,7 @@ fun UnifiedRecentsOverlay(
                                     ) { index, task ->
                                         UnifiedGridTaskCard(
                                             task = task,
+                                            entranceOrder = index,
                                             thumbnail = state.thumbnails[task.taskId],
                                             appIcon = state.appIcons[task.packageName],
                                             isFirstCard = index == 0,
@@ -460,6 +462,7 @@ private fun UnifiedRecentsHud(
 @Composable
 private fun UnifiedGridTaskCard(
     task: RecentTaskItem,
+    entranceOrder: Int,
     thumbnail: ImageBitmap?,
     appIcon: ImageBitmap?,
     isFirstCard: Boolean,
@@ -473,7 +476,19 @@ private fun UnifiedGridTaskCard(
     val colors = LocalEdgeXColors.current
     val haptic = LocalHapticFeedback.current
     val offsetY = remember(task.taskId) { Animatable(0f) }
+    val entranceAlpha = remember(task.taskId) { Animatable(0f) }
+    val entranceScale = remember(task.taskId) { Animatable(0.88f) }
+    val entranceOffsetY = remember(task.taskId) { Animatable(38f) }
     var cardBounds by remember(task.taskId) { mutableStateOf<Rect?>(null) }
+
+    LaunchedEffect(task.taskId) {
+        delay((entranceOrder.coerceAtMost(12) * 42L))
+        coroutineScope {
+            launch { entranceAlpha.animateTo(1f, animationSpec = tween(190)) }
+            launch { entranceScale.animateTo(1f, animationSpec = tween(250)) }
+            launch { entranceOffsetY.animateTo(0f, animationSpec = tween(250)) }
+        }
+    }
 
     LaunchedEffect(isClearing) {
         if (isClearing) {
@@ -485,8 +500,10 @@ private fun UnifiedGridTaskCard(
     Column(
         modifier = modifier
             .graphicsLayer {
-                translationY = offsetY.value
-                alpha = if (isClearing) (1f + offsetY.value / 500f).coerceIn(0f, 1f) else 1f
+                translationY = offsetY.value + entranceOffsetY.value
+                scaleX = entranceScale.value
+                scaleY = entranceScale.value
+                alpha = if (isClearing) (1f + offsetY.value / 500f).coerceIn(0f, 1f) else entranceAlpha.value
             }
             .fillMaxWidth(),
     ) {

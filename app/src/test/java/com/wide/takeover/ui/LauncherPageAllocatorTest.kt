@@ -1,60 +1,74 @@
 package com.wide.takeover.ui
 
-import com.wide.takeover.config.AppConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LauncherPageAllocatorTest {
+    private fun app(packageName: String, label: String = packageName) =
+        LaunchableAppEntry(packageName, "$packageName.Main", label)
 
     @Test
-    fun allocateDefaultsToSecondPageAsHomeEvenForEmptyOrTinyLists() {
-        val emptyPlan = LauncherPageAllocator.allocate(emptyList())
-        assertEquals(AppConfig.LAUNCHER_HOME_PAGE_DEFAULT, emptyPlan.homePageIndex)
-        assertEquals(1, emptyPlan.homePageIndex)
-        assertTrue(emptyPlan.pages.size >= 2)
-        assertTrue(emptyPlan.dockApps.isEmpty())
-
-        val fiveApps = listOf("Zulu", "Alpha", "Echo", "Charlie", "Bravo")
-            .map { name -> LaunchableAppEntry("com.app.${name.lowercase()}", "Main", name) }
-        val smallPlan = LauncherPageAllocator.allocate(fiveApps)
-        assertEquals(4, smallPlan.dockApps.size)
-        assertEquals(listOf("Alpha", "Bravo", "Charlie", "Echo"), smallPlan.dockApps.map { it.label })
-        assertEquals(2, smallPlan.pages.size)
-        assertEquals(1, smallPlan.homePageIndex)
-        assertEquals(listOf("Zulu"), smallPlan.pages[1].map { it.label })
-    }
-
-    @Test
-    fun allocateDistributesDockAndChunksPagesAlphabetically() {
-        val entries = (1..25).map { idx ->
-            LaunchableAppEntry(
-                packageName = "com.test.app$idx",
-                activityName = "MainActivity",
-                label = "App ${idx.toString().padStart(2, '0')}",
-            )
-        }.reversed()
-
-        val plan = LauncherPageAllocator.allocate(
-            allApps = entries,
+    fun allocateStartsWithAnEmptyWorkspaceAndNoDock() {
+        val apps = listOf(app("pkg.a"), app("pkg.b"), app("pkg.c"))
+        val result = LauncherPageAllocator.allocate(
+            allApps = apps,
             requestedHomePageIndex = 1,
-            dockSize = 4,
-            pageCapacity = 16,
+            pageCount = 3,
         )
 
-        assertEquals(4, plan.dockApps.size)
-        assertEquals(listOf("App 01", "App 02", "App 03", "App 04"), plan.dockApps.map { it.label })
-        assertEquals(2, plan.pages.size)
-        assertEquals(16, plan.pages[0].size)
-        assertEquals(5, plan.pages[1].size)
-        assertEquals(1, plan.homePageIndex)
+        assertTrue(result.dockApps.isEmpty())
+        assertEquals(3, result.pages.size)
+        assertTrue(result.pages.all { it.isEmpty() })
+        assertEquals(1, result.homePageIndex)
     }
 
     @Test
-    fun resolveHomePageIndexClampsOutOfRangeValues() {
-        assertEquals(0, LauncherPageAllocator.resolveHomePageIndex(3, pageCount = 0))
-        assertEquals(0, LauncherPageAllocator.resolveHomePageIndex(-2, pageCount = 3))
-        assertEquals(2, LauncherPageAllocator.resolveHomePageIndex(10, pageCount = 3))
-        assertEquals(1, LauncherPageAllocator.resolveHomePageIndex(1, pageCount = 3))
+    fun allocateOnlyPlacesAppsThatWereExplicitlyPinned() {
+        val apps = listOf(app("pkg.c", "Charlie"), app("pkg.a", "Alpha"), app("pkg.b", "Bravo"))
+        val result = LauncherPageAllocator.allocate(
+            allApps = apps,
+            requestedHomePageIndex = 2,
+            pageCount = 3,
+            pinnedAppPages = mapOf("pkg.a" to 0, "pkg.c" to 2, "pkg.missing" to 1),
+        )
+
+        assertEquals(listOf("pkg.a"), result.pages[0].map { it.packageName })
+        assertTrue(result.pages[1].isEmpty())
+        assertEquals(listOf("pkg.c"), result.pages[2].map { it.packageName })
+        assertEquals(2, result.homePageIndex)
+        assertTrue(result.dockApps.isEmpty())
+    }
+
+    @Test
+    fun allocationClampsPinnedPageAndHomePageCounts() {
+        val apps = listOf(app("pkg.a"))
+        val result = LauncherPageAllocator.allocate(
+            allApps = apps,
+            requestedHomePageIndex = 8,
+            pageCount = 20,
+            pinnedAppPages = mapOf("pkg.a" to 6),
+        )
+
+        assertEquals(7, result.pages.size)
+        assertEquals(6, result.homePageIndex)
+        assertEquals(listOf("pkg.a"), result.pages[6].map { it.packageName })
+    }
+
+    @Test
+    fun persistedPinsAreKeptVisibleWhenPageCountShrinks() {
+        val result = LauncherPageAllocator.allocate(
+            allApps = listOf(app("pkg.a")),
+            pageCount = 2,
+            pinnedAppPages = mapOf("pkg.a" to 6),
+        )
+        assertEquals(listOf("pkg.a"), result.pages[1].map { it.packageName })
+    }
+
+    @Test
+    fun resolveHomePageIndexClampsToAvailablePages() {
+        assertEquals(0, LauncherPageAllocator.resolveHomePageIndex(-1, 3))
+        assertEquals(2, LauncherPageAllocator.resolveHomePageIndex(9, 3))
+        assertEquals(0, LauncherPageAllocator.resolveHomePageIndex(9, 0))
     }
 }

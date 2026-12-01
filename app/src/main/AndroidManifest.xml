@@ -60,6 +60,12 @@
             android:theme="@style/Theme.EdgeX.RecentsOverlay" />
 
         <activity
+            android:name="com.example.MainActivity"
+            android:exported="false"
+            android:label="Wallpaper settings"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
             android:name=".ui.TakeoverHomeActivity"
             android:clearTaskOnLaunch="true"
             android:excludeFromRecents="true"

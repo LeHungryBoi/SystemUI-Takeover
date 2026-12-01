@@ -90,6 +90,7 @@ object EdgeXIcons {
     @DrawableRes val Eth = R.drawable.ic_eth
     @DrawableRes val Takeover = R.drawable.ic_takeover
     @DrawableRes val CustomRecents = R.drawable.ic_custom_recents
+    @DrawableRes val Wallpaper = R.drawable.ic_launcher_wallpaper
 }
 
 @Composable

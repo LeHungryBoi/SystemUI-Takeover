@@ -20,3 +20,8 @@
 	path = references/Vector/framework
 	url = https://github.com/JingMatrix/Vector.git
 	shallow = true
+
+[submodule "vendor/Paged-Wallpaper"]
+	path = vendor/Paged-Wallpaper
+	url = https://github.com/LeHungryBoi/Paged-Wallpaper.git
+	branch = gorilla

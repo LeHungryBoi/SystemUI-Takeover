@@ -703,10 +703,15 @@
     <string name="recents_export_failed">导出报告失败：%s</string>
 
     <!-- 应用开关缩放旋转过渡实验 -->
-    <string name="menu_app_transition_scale_rotate">应用开关缩放旋转动画</string>
+    <string name="menu_app_transition_scale_rotate">应用窗口转场动画</string>
+    <string name="menu_app_transition_morph_summary">无缝图标形变 · %1$dms</string>
     <string name="menu_app_transition_scale_rotate_summary">%1$d° · %2$dms（打开与关闭）</string>
     <string name="menu_app_transition_scale_rotate_off">接管 AOSP 应用打开与关闭窗口过渡动画</string>
-    <string name="app_transition_sheet_title">缩放旋转动画参数</string>
+    <string name="app_transition_sheet_title">应用窗口转场</string>
+    <string name="app_transition_style_label">动画样式</string>
+    <string name="app_transition_style_classic">经典缩放与旋转</string>
+    <string name="app_transition_style_morph">无缝图标形变</string>
+    <string name="app_transition_style_morph_desc">窗口保持连续可见，直接缩小到图标或应用抽屉出口</string>
     <string name="app_transition_angle_label">旋转角度</string>
     <string name="app_transition_duration_label">动画时长</string>
     <string name="app_transition_angle_value">%d°</string>
@@ -720,5 +725,9 @@
     <string name="launcher_open_recents">最近任务</string>
     <string name="launcher_open_settings">Takeover 设置</string>
     <string name="launcher_return_home">返回主页</string>
-    <string name="launcher_page_empty">空白页面 — 左右滑动翻页，或点击设为主页</string>
+    <string name="launcher_page_empty">空白页面</string>
+    <string name="launcher_empty_desktop_hint">打开“应用”，然后把图标向上拖到这里</string>
+    <string name="launcher_drawer_title">应用</string>
+    <string name="launcher_drawer_hint">长按图标并向上拖动，即可添加到当前桌面页</string>
+    <string name="launcher_wallpaper_settings">壁纸</string>
 </resources>

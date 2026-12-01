@@ -5,6 +5,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,9 +45,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +60,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -75,6 +85,8 @@ import com.wide.takeover.ui.TakeoverHomeUiState
 import com.wide.takeover.ui.compose.components.EdgeXIcons
 import com.wide.takeover.ui.compose.theme.LocalEdgeXColors
 import kotlin.math.roundToInt
+import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 private val LauncherPillBg = Color(0xA6131822)
 private val LauncherPillBorder = Color(0x2EFFFFFF)
@@ -88,17 +100,75 @@ fun LauncherWorkspace(
     onUpdateSearchQuery: (String) -> Unit,
     onOpenRecents: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWallpaperSettings: () -> Unit,
+    onPinApp: (LaunchableAppEntry, Int) -> Unit,
+    onClearIconBounds: () -> Unit,
     onReportIconBounds: (String, Rect) -> Unit,
+    onEdgePullChanged: (Float) -> Unit,
     onScrubRecentsDelta: (Float) -> Unit,
     onScrubRecentsRelease: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalEdgeXColors.current
+
     val pageCount = state.workspacePages.size.coerceAtLeast(1)
     val isOnHomePage = pagerState.currentPage == state.homePageIndex
+    val scope = rememberCoroutineScope()
+    val edgeController = remember(pageCount) { com.wide.takeover.ui.LauncherEdgeRevealController() }
+    val edgeAnim = remember { Animatable(0f) }
+    var edgeFraction by remember { mutableFloatStateOf(0f) }
+    var appDrawerOpen by remember { mutableStateOf(false) }
+    BackHandler(enabled = appDrawerOpen) { appDrawerOpen = false }
 
+    LaunchedEffect(pagerState.currentPage, appDrawerOpen, state.searchQuery.isNotBlank()) {
+        onClearIconBounds()
+    }
+
+    val edgeNestedScroll = remember(pagerState, pageCount) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val returned = edgeController.consumeReturnDelta(available.x)
+                if (returned != 0f) {
+                    edgeFraction = edgeController.fraction
+                    onEdgePullChanged(edgeFraction)
+                    scope.launch { edgeAnim.snapTo(edgeFraction) }
+                    return Offset(returned, 0f)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val next = edgeController.onPostScroll(
+                    unconsumedX = available.x,
+                    atFirstPage = pagerState.currentPage == 0,
+                    atLastPage = pagerState.currentPage == pageCount - 1,
+                ) ?: return Offset.Zero
+                edgeFraction = next
+                onEdgePullChanged(next)
+                scope.launch { edgeAnim.snapTo(next) }
+                return Offset(available.x, 0f)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (abs(edgeFraction) > 0.0005f) {
+                    edgeAnim.snapTo(edgeFraction)
+                    edgeAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                    ) {
+                        edgeFraction = value
+                        onEdgePullChanged(value)
+                    }
+                    edgeController.reset()
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -172,7 +242,10 @@ fun LauncherWorkspace(
                 HorizontalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
-                    modifier = Modifier.fillMaxSize(),
+                    overscrollEffect = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(edgeNestedScroll),
                 ) { pageIndex ->
                     val pageApps = state.workspacePages.getOrElse(pageIndex) { emptyList() }
                     val isVisiblePage = pageIndex == pagerState.currentPage
@@ -181,41 +254,15 @@ fun LauncherWorkspace(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(32.dp),
-                            contentAlignment = Alignment.Center,
+                            contentAlignment = Alignment.BottomCenter,
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.launcher_page_indicator, pageIndex + 1, pageCount),
-                                    color = Color.White,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = stringResource(R.string.launcher_page_empty),
-                                    color = Color.White.copy(alpha = 0.74f),
-                                    fontSize = 13.sp,
-                                    textAlign = TextAlign.Center,
-                                )
-                                if (pageIndex != state.homePageIndex) {
-                                    Button(
-                                        onClick = { onSetHomePage(pageIndex) },
-                                        shape = CircleShape,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = colors.accent,
-                                            contentColor = colors.onAccent,
-                                        ),
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.launcher_set_home_page),
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    }
-                                }
-                            }
+                            Text(
+                                text = stringResource(R.string.launcher_empty_desktop_hint),
+                                color = Color.White.copy(alpha = 0.38f),
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(bottom = 28.dp),
+                            )
                         }
                     } else {
                         LazyVerticalGrid(
@@ -253,12 +300,28 @@ fun LauncherWorkspace(
         }
 
         LauncherBottomDock(
-            dockApps = state.dockApps,
-            appIcons = state.appIcons,
-            onLaunchApp = onLaunchApp,
+            onOpenAppDrawer = { appDrawerOpen = !appDrawerOpen },
+            onOpenWallpaperSettings = onOpenWallpaperSettings,
             onOpenRecents = onOpenRecents,
-            onReportIconBounds = onReportIconBounds,
         )
+    }
+
+    if (appDrawerOpen) {
+        LauncherAppDrawer(
+            state = state,
+            currentPage = pagerState.currentPage,
+            onLaunchApp = { entry, rect ->
+                appDrawerOpen = false
+                onLaunchApp(entry, rect)
+            },
+            onPinApp = { entry, targetPage ->
+                onPinApp(entry, targetPage)
+                appDrawerOpen = false
+            },
+            onReportIconBounds = onReportIconBounds,
+            onDismiss = { appDrawerOpen = false },
+        )
+    }
     }
 }
 
@@ -443,13 +506,10 @@ private fun PageIndicatorRow(
 
 @Composable
 private fun LauncherBottomDock(
-    dockApps: List<LaunchableAppEntry>,
-    appIcons: Map<String, ImageBitmap?>,
-    onLaunchApp: (LaunchableAppEntry, Rect?) -> Unit,
+    onOpenAppDrawer: () -> Unit,
+    onOpenWallpaperSettings: () -> Unit,
     onOpenRecents: () -> Unit,
-    onReportIconBounds: (String, Rect) -> Unit,
 ) {
-    val colors = LocalEdgeXColors.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -467,58 +527,62 @@ private fun LauncherBottomDock(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                dockApps.forEach { entry ->
-                    LauncherAppTile(
-                        entry = entry,
-                        icon = appIcons[entry.packageName],
-                        showLabel = false,
-                        iconSize = 46.dp,
-                        reportBounds = true,
-                        onReportBounds = onReportIconBounds,
-                        onClick = { rect -> onLaunchApp(entry, rect) },
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-
-                if (dockApps.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(28.dp)
-                            .background(LauncherPillBorder),
-                    )
-                }
-
-                Surface(
+                LauncherDockAction(
+                    label = stringResource(R.string.launcher_drawer_title),
+                    icon = EdgeXIcons.Apps,
+                    onClick = onOpenAppDrawer,
+                    testTag = "launcher_open_drawer_button",
+                )
+                LauncherDockAction(
+                    label = stringResource(R.string.launcher_wallpaper_settings),
+                    icon = EdgeXIcons.Wallpaper,
+                    onClick = onOpenWallpaperSettings,
+                    testTag = "launcher_wallpaper_settings_button",
+                )
+                LauncherDockAction(
+                    label = stringResource(R.string.launcher_open_recents),
+                    icon = EdgeXIcons.CustomRecents,
                     onClick = onOpenRecents,
-                    shape = CircleShape,
-                    color = colors.accent.copy(alpha = 0.24f),
-                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.72f)),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("launcher_open_recents_button"),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(EdgeXIcons.CustomRecents),
-                            contentDescription = stringResource(R.string.launcher_open_recents),
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.launcher_open_recents),
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                    testTag = "launcher_open_recents_button",
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun LauncherDockAction(
+    label: String,
+    icon: Int,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Transparent,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag(testTag),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = label,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
         }
     }
 }

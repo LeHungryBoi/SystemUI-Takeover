@@ -52,9 +52,13 @@ object AppConfig {
     const val APP_TRANSITION_SCALE_ROTATE_ENABLED = "app_transition_scale_rotate_enabled"
     const val APP_TRANSITION_ROTATION_DEGREES = "app_transition_rotation_degrees"
     const val APP_TRANSITION_DURATION_MS = "app_transition_duration_ms"
+    const val APP_TRANSITION_STYLE = "app_transition_style"
+    const val APP_TRANSITION_STYLE_CLASSIC = "classic"
+    const val APP_TRANSITION_STYLE_SEAMLESS_MORPH = "seamless_morph"
     const val APP_TRANSITION_ROTATION_DEFAULT = 45f
     const val APP_TRANSITION_DURATION_DEFAULT_MS = 380L
     const val LAUNCHER_HOME_PAGE_INDEX = "launcher_home_page_index"
+    const val LAUNCHER_PINNED_APPS = "launcher_pinned_apps"
     const val LAUNCHER_HOME_PAGE_DEFAULT = 1
 
     const val HAPTIC_FEEDBACK_TYPE_CLICK = "click"

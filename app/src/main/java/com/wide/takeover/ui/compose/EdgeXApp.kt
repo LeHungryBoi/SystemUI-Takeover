@@ -88,6 +88,7 @@ data class HomeUiState(
     val appTransitionScaleRotate: Boolean,
     val appTransitionAngleDeg: Int,
     val appTransitionDurationMs: Int,
+    val appTransitionStyle: String,
 )
 
 @Composable
@@ -229,6 +230,10 @@ fun EdgeXApp(
                                 context.putConfig(AppConfig.APP_TRANSITION_DURATION_MS, it.toString())
                                 refresh()
                             },
+                            setAppTransitionStyle = {
+                                context.putConfig(AppConfig.APP_TRANSITION_STYLE, it)
+                                refresh()
+                            },
                         ),
                     )
                     EdgeXRoute.Gestures -> GesturesScreen(
@@ -353,6 +358,10 @@ private fun Context.readHomeUiState(): HomeUiState =
             AppConfig.APP_TRANSITION_DURATION_MS,
             AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
         ).toIntOrNull() ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toInt(),
+        appTransitionStyle = getConfigString(
+            AppConfig.APP_TRANSITION_STYLE,
+            AppConfig.APP_TRANSITION_STYLE_CLASSIC,
+        ),
     )
 
 private fun Context.readHomeStats(): HomeStats {

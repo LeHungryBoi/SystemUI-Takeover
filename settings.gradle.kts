@@ -17,4 +17,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Takeover"
-include(":app")
+include(":app", ":wallpaper-engine")

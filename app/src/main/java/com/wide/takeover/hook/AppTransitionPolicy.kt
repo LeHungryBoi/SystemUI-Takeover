@@ -36,6 +36,11 @@ internal object AppTransitionPolicy {
         IGNORE,
     }
 
+    enum class TransitionStyle {
+        CLASSIC,
+        SEAMLESS_MORPH,
+    }
+
     data class BoundsRect(
         val left: Float,
         val top: Float,
@@ -86,6 +91,8 @@ internal object AppTransitionPolicy {
         val primaryOnTop: Boolean,
         val primaryCenterX: Float = Float.NaN,
         val primaryCenterY: Float = Float.NaN,
+        val primaryScaleX: Float? = null,
+        val primaryScaleY: Float? = null,
     )
 
     data class ScrubFrame(
@@ -111,6 +118,19 @@ internal object AppTransitionPolicy {
             AppConfig.APP_TRANSITION_DURATION_MS,
             AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
         ).toLongOrNull()?.coerceIn(120L, 1200L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
+
+    fun resolveStyle(resolveConfig: (String, String) -> String): TransitionStyle =
+        when (resolveConfig(AppConfig.APP_TRANSITION_STYLE, AppConfig.APP_TRANSITION_STYLE_CLASSIC)) {
+            AppConfig.APP_TRANSITION_STYLE_SEAMLESS_MORPH -> TransitionStyle.SEAMLESS_MORPH
+            else -> TransitionStyle.CLASSIC
+        }
+
+    fun bottomDrawerTarget(fullBounds: BoundsRect): BoundsRect {
+        val extent = (minOf(fullBounds.width, fullBounds.height) * 0.12f).coerceIn(40f, 104f)
+        val left = fullBounds.centerX - extent / 2f
+        val top = fullBounds.bottom + extent * 0.55f
+        return BoundsRect(left, top, left + extent, top + extent)
+    }
 
     fun isExcludedComponent(packageName: String, className: String): Boolean {
         if (packageName in EXCLUDED_PACKAGES) return true
@@ -242,8 +262,12 @@ internal object AppTransitionPolicy {
         maxRotationDegrees: Float,
         fullBounds: BoundsRect?,
         anchorBounds: BoundsRect?,
+        style: TransitionStyle = TransitionStyle.CLASSIC,
     ): ScaleRotateFrame {
         val t = rawFraction.coerceIn(0f, 1f)
+        if (style == TransitionStyle.SEAMLESS_MORPH) {
+            return computeSeamlessMorphFrame(kind, t, fullBounds, anchorBounds)
+        }
         val eased = easeOutCubic(t)
         val angle = maxRotationDegrees.coerceIn(0f, 720f)
         val hasAnchor = fullBounds != null && !fullBounds.isEmpty && anchorBounds != null && !anchorBounds.isEmpty
@@ -313,6 +337,60 @@ internal object AppTransitionPolicy {
                 primaryOnTop = true,
             )
         }
+    }
+
+    private fun computeSeamlessMorphFrame(
+        kind: TransitionKind,
+        fraction: Float,
+        fullBounds: BoundsRect?,
+        anchorBounds: BoundsRect?,
+    ): ScaleRotateFrame {
+        if (kind == TransitionKind.IGNORE || fullBounds == null || fullBounds.isEmpty) {
+            return ScaleRotateFrame(
+                primaryScale = 1f,
+                primaryRotationDeg = 0f,
+                primaryAlpha = 1f,
+                primaryCornerRadiusPx = 0f,
+                secondaryScale = 1f,
+                secondaryAlpha = 1f,
+                primaryOnTop = true,
+            )
+        }
+
+        val t = easeOutCubic(fraction)
+        val opening = kind == TransitionKind.OPEN_APP || kind == TransitionKind.SWITCH_APP
+        val target = anchorBounds?.takeUnless { it.isEmpty }
+        val scaleXAtIcon = target?.let { (it.width / fullBounds.width).coerceIn(0.035f, 1f) } ?: 0.24f
+        val scaleYAtIcon = target?.let { (it.height / fullBounds.height).coerceIn(0.035f, 1f) } ?: 0.24f
+        val scaleX = if (opening) lerp(scaleXAtIcon, 1f, t) else lerp(1f, scaleXAtIcon, t)
+        val scaleY = if (opening) lerp(scaleYAtIcon, 1f, t) else lerp(1f, scaleYAtIcon, t)
+
+        val startX = if (opening) target?.centerX ?: fullBounds.centerX else fullBounds.centerX
+        val startY = if (opening) target?.centerY ?: fullBounds.centerY else fullBounds.centerY
+        val endX = if (opening) fullBounds.centerX else target?.centerX ?: fullBounds.centerX
+        val endY = if (opening) fullBounds.centerY else target?.centerY ?: fullBounds.centerY
+        val centerX = lerp(startX, endX, t)
+        val centerY = lerp(startY, endY, t)
+        val iconRadius = target?.let { minOf(it.width, it.height) * 0.48f } ?: 0f
+        val radius = if (opening) {
+            lerp(iconRadius, 0f, t)
+        } else {
+            lerp(0f, iconRadius, t)
+        }
+
+        return ScaleRotateFrame(
+            primaryScale = 1f,
+            primaryRotationDeg = 0f,
+            primaryAlpha = 1f,
+            primaryCornerRadiusPx = radius,
+            secondaryScale = 1f,
+            secondaryAlpha = 1f,
+            primaryOnTop = true,
+            primaryCenterX = centerX,
+            primaryCenterY = centerY,
+            primaryScaleX = scaleX,
+            primaryScaleY = scaleY,
+        )
     }
 
     fun computeScrubFrame(

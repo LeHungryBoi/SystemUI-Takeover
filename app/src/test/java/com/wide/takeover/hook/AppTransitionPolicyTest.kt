@@ -222,6 +222,85 @@ class AppTransitionPolicyTest {
     }
 
     @Test
+    fun transitionStyleDefaultsToClassicAndCanSelectSeamlessMorph() {
+        val empty: (String, String) -> String = { _, def -> def }
+        assertEquals(AppTransitionPolicy.TransitionStyle.CLASSIC, AppTransitionPolicy.resolveStyle(empty))
+
+        val morph: (String, String) -> String = { key, def ->
+            if (key == AppConfig.APP_TRANSITION_STYLE) AppConfig.APP_TRANSITION_STYLE_SEAMLESS_MORPH else def
+        }
+        assertEquals(AppTransitionPolicy.TransitionStyle.SEAMLESS_MORPH, AppTransitionPolicy.resolveStyle(morph))
+    }
+
+    @Test
+    fun seamlessMorphKeepsWindowOpaqueAndMovesBetweenIconAndFullBounds() {
+        val full = AppTransitionPolicy.BoundsRect(0f, 0f, 1080f, 2400f)
+        val icon = AppTransitionPolicy.BoundsRect(100f, 1800f, 316f, 2016f)
+
+        val openStart = AppTransitionPolicy.computeFrame(
+            kind = AppTransitionPolicy.TransitionKind.OPEN_APP,
+            rawFraction = 0f,
+            maxRotationDegrees = 90f,
+            fullBounds = full,
+            anchorBounds = icon,
+            style = AppTransitionPolicy.TransitionStyle.SEAMLESS_MORPH,
+        )
+        assertEquals(icon.centerX, openStart.primaryCenterX, 0.01f)
+        assertEquals(icon.centerY, openStart.primaryCenterY, 0.01f)
+        assertEquals(0.20f, openStart.primaryScaleX!!, 0.01f)
+        assertEquals(0.09f, openStart.primaryScaleY!!, 0.01f)
+        assertEquals(0f, openStart.primaryRotationDeg, 0.001f)
+        assertEquals(1f, openStart.primaryAlpha, 0.001f)
+
+        val closeMiddle = AppTransitionPolicy.computeFrame(
+            kind = AppTransitionPolicy.TransitionKind.CLOSE_APP,
+            rawFraction = 0.5f,
+            maxRotationDegrees = 90f,
+            fullBounds = full,
+            anchorBounds = icon,
+            style = AppTransitionPolicy.TransitionStyle.SEAMLESS_MORPH,
+        )
+        assertEquals(1f, closeMiddle.primaryAlpha, 0.001f)
+        assertEquals(0f, closeMiddle.primaryRotationDeg, 0.001f)
+        assertTrue(closeMiddle.primaryScaleX!! in 0.20f..1f)
+        assertTrue(closeMiddle.primaryScaleY!! in 0.09f..1f)
+
+        val closeEnd = AppTransitionPolicy.computeFrame(
+            kind = AppTransitionPolicy.TransitionKind.CLOSE_APP,
+            rawFraction = 1f,
+            maxRotationDegrees = 90f,
+            fullBounds = full,
+            anchorBounds = icon,
+            style = AppTransitionPolicy.TransitionStyle.SEAMLESS_MORPH,
+        )
+        assertEquals(icon.centerX, closeEnd.primaryCenterX, 0.01f)
+        assertEquals(icon.centerY, closeEnd.primaryCenterY, 0.01f)
+        assertEquals(0.20f, closeEnd.primaryScaleX!!, 0.01f)
+        assertEquals(0.09f, closeEnd.primaryScaleY!!, 0.01f)
+        assertEquals(1f, closeEnd.primaryAlpha, 0.001f)
+    }
+
+    @Test
+    fun seamlessMorphWithoutVisibleIconMovesBelowScreenIntoDrawer() {
+        val full = AppTransitionPolicy.BoundsRect(0f, 0f, 1080f, 2400f)
+        val drawerTarget = AppTransitionPolicy.bottomDrawerTarget(full)
+        assertTrue(drawerTarget.top > full.bottom)
+        assertTrue(drawerTarget.centerY > full.bottom)
+
+        val closeEnd = AppTransitionPolicy.computeFrame(
+            kind = AppTransitionPolicy.TransitionKind.CLOSE_APP,
+            rawFraction = 1f,
+            maxRotationDegrees = 0f,
+            fullBounds = full,
+            anchorBounds = drawerTarget,
+            style = AppTransitionPolicy.TransitionStyle.SEAMLESS_MORPH,
+        )
+        assertEquals(drawerTarget.centerX, closeEnd.primaryCenterX, 0.01f)
+        assertEquals(drawerTarget.centerY, closeEnd.primaryCenterY, 0.01f)
+        assertEquals(1f, closeEnd.primaryAlpha, 0.001f)
+    }
+
+    @Test
     fun computeScrubFrameScalesTiltsAndFollowsDragDelta() {
         val full = AppTransitionPolicy.BoundsRect(0f, 0f, 1080f, 2400f)
         val resting = AppTransitionPolicy.computeScrubFrame(

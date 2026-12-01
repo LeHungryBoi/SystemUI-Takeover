@@ -38,10 +38,8 @@ internal object TransitionOriginRegistry {
                     next[pkg] = bounds
                 }
             }
-            if (next.isNotEmpty()) {
-                iconBounds.clear()
-                iconBounds.putAll(next)
-            }
+            iconBounds.clear()
+            iconBounds.putAll(next)
         }
         if (firstCardRect != null) {
             val cardBounds = toBoundsRect(firstCardRect)

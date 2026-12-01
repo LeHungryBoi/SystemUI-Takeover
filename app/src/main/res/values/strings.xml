@@ -704,10 +704,15 @@
     <string name="recents_export_failed">Could not export report: %s</string>
 
     <!-- App Transition Prototype -->
-    <string name="menu_app_transition_scale_rotate">Scale &amp; Rotate Transitions</string>
+    <string name="menu_app_transition_scale_rotate">App Window Transitions</string>
+    <string name="menu_app_transition_morph_summary">Seamless icon morph · %1$dms</string>
     <string name="menu_app_transition_scale_rotate_summary">%1$d° · %2$dms (Open &amp; Close)</string>
     <string name="menu_app_transition_scale_rotate_off">Override AOSP open/close window animations</string>
-    <string name="app_transition_sheet_title">Scale &amp; Rotate Animation</string>
+    <string name="app_transition_sheet_title">App Window Transition</string>
+    <string name="app_transition_style_label">Animation style</string>
+    <string name="app_transition_style_classic">Classic scale &amp; rotate</string>
+    <string name="app_transition_style_morph">Seamless icon morph</string>
+    <string name="app_transition_style_morph_desc">The window stays visible and moves directly into its icon or the app drawer</string>
     <string name="app_transition_angle_label">Rotation Angle</string>
     <string name="app_transition_duration_label">Duration</string>
     <string name="app_transition_angle_value">%d°</string>
@@ -721,5 +726,9 @@
     <string name="launcher_open_recents">Recents</string>
     <string name="launcher_open_settings">Takeover Settings</string>
     <string name="launcher_return_home">Home</string>
-    <string name="launcher_page_empty">Empty page — swipe left or right, or tap Set as Home</string>
+    <string name="launcher_page_empty">Empty page</string>
+    <string name="launcher_empty_desktop_hint">Open Apps, then drag an icon up to place it here</string>
+    <string name="launcher_drawer_title">Apps</string>
+    <string name="launcher_drawer_hint">Hold an icon and drag it upward to add it to this page</string>
+    <string name="launcher_wallpaper_settings">Wallpapers</string>
 </resources>

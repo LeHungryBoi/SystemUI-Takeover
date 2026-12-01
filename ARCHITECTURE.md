@@ -26,6 +26,30 @@ Takeover (`com.wide.takeover`) is an LSPosed/Xposed gesture launcher built on Ed
   - `RecentTasksController` queries `IActivityTaskManager`/`ActivityManager` tasks, filters launchers and `TakeoverHomeActivity` via `RecentTaskFilter` (preserving `MainActivity` in Recents), combines `TaskSnapshotCacheStore` capture-time entries with on-demand `TaskSnapshotBridge` queries (Android 17 `TaskSnapshotManager`/`ITaskSnapshotManager` via `getTaskSnapshotManager()`, `getInstance()`, or `task_snapshot`/`snapshot` services, legacy `IActivityTaskManager`, and `WindowManagerService.mTaskSnapshotController`/`mSnapshotController` fallbacks), pushes live `IRecentsSession` Binders over `TakeoverHomeBridgeClient` -> `TakeoverBridgeService`, and routes `custom_recents` / interactive scrub requests to `TakeoverHomeActivity` (`EXTRA_HOME_MODE`). Task restoration (`switchToTask` / `switchToTaskWithBounds`) uses `IActivityTaskManager.startActivityFromRecents` with a verified `moveTaskToFront` fallback; `launchAppWithBounds` launches/unfreezes apps via `FreezerAppLauncher` while recording origin `Rect`s in `TransitionOriginRegistry`. `RecentTasksDiagnostics` keeps a bounded in-memory backend log (including capture-hook telemetry) exposed through the checked Binder session. App-side `RecentDiagnostics` merges app and backend events into a text report written only after the user selects an export destination.
   - `HookConfigRepository` receives live config broadcasts and reads/writes `/data/system/takeover/hook_config.properties` (with device-protected storage fallback).
 
+## Launcher-owned multi-page wallpaper
+
+- `wallpaper-engine` is an Android library that compiles the reusable page repository, bitmap processing, editor UI, and GLES `GpuWallpaperRenderer` from the `vendor/Paged-Wallpaper` submodule (pinned to the `gorilla` branch).
+- `LauncherWallpaperSurfaceView` owns the render `Surface`. Its page position is supplied by the Launcher's own `HorizontalPager`; it does not register a `WallpaperService`, call `WallpaperManager`, or rely on system wallpaper offset callbacks.
+- The original `WallpaperService`, Vulkan host, `WallpaperRenderCoordinator`, `WallpaperSceneComposer`, and the old `EdgeOverScrollController` touch state machine are deliberately excluded from this library build. Only the renderer's small edge epsilon compatibility constant remains.
+- Wallpaper editor/settings launch through the separate `com.example.MainActivity` entry point. EdgeX configuration continues to use its existing `MainActivity` and settings routes.
+
+## Launcher workspace and edge reveal
+
+- The workspace has three pages by default, all empty unless a package is explicitly pinned. Installed apps remain in the app drawer; long-pressing and dragging an app upward pins it to the current workspace page. No default app dock is auto-populated.
+- The Launcher's pager owns edge gestures. At the first or last page, only the pager's unconsumed horizontal delta becomes an edge-pull fraction. Reversing direction consumes that pull back to zero before the pager can scroll the other way. No wallpaper-service touch callbacks, pointer-ID arbitration, velocity threshold, or content slicing are involved.
+- Visible launcher icon bounds are refreshed per page/drawer state and cleared when those anchors are no longer visible, so a stale off-screen icon cannot be selected as a transition target.
+
+## App-window transitions
+
+- The existing Classic Scale & Rotate mode remains the default and remains selectable.
+- The opt-in Seamless Icon Morph mode keeps the app leash fully opaque and unrotated for the entire animation. It continuously interpolates the window center and independent X/Y scale to the currently visible app icon bounds. If no visible icon bounds exist, the close target is below the display edge (the app-drawer entry direction) rather than a fade-out.
+- This is a geometric leash morph, not a cross-fade between two independent images.
+
+## Grid Recents entrance
+
+- Grid cards animate from a slightly reduced scale and a lower offset into their final tile positions.
+- Each card is delayed by 42 ms relative to its predecessor, with a 190–250 ms overlapping settle. The stagger is keyed by task identity and does not alter Deck mode or task ordering.
+
 ## Android 17 `TaskSnapshot` invariants
 
 - **Validate snapshot payloads before returning**: `TaskSnapshotManager.takeTaskSnapshot(...)` and `getTaskSnapshot(...)` can return non-null `android.window.TaskSnapshot` instances whose `getHardwareBuffer()` is `null`. `TaskSnapshotBridge` must validate every candidate via `SnapshotImageCodec.hasUsablePayload` so empty stubs fall through to other resolution parameters, `WindowManagerService.mTaskSnapshotController` (`getSnapshot(int, int, int)`, `getSnapshot(int, int)`, `getSnapshotFromDisk(int, int, boolean, int)`), and live `RootWindowContainer.anyTaskForId` + `controller.snapshot(task)` capture.

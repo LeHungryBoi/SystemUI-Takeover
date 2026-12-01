@@ -22,6 +22,7 @@ import com.wide.takeover.config.putConfig
 import com.wide.takeover.diagnostics.RecentDiagnostics
 import com.wide.takeover.hook.RecentTasksController
 import com.wide.takeover.recents.RecentTaskItem
+import com.example.data.repository.WallpaperRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -62,18 +63,34 @@ class TakeoverHomeViewModel : ViewModel() {
     private var snapshotJob: Job? = null
     private var boundsPushJob: Job? = null
     private var sessionObserverJob: Job? = null
+    private var wallpaperStateJob: Job? = null
+    private var appContext: Context? = null
 
     fun initialize(context: Context, intent: Intent?) {
         ensureSessionObserver()
+        val applicationContext = context.applicationContext
+        appContext = applicationContext
         val storedHome = context.getConfigString(
             AppConfig.LAUNCHER_HOME_PAGE_INDEX,
             AppConfig.LAUNCHER_HOME_PAGE_DEFAULT.toString(),
         ).toIntOrNull() ?: AppConfig.LAUNCHER_HOME_PAGE_DEFAULT
         _uiState.update { it.copy(homePageIndex = storedHome.coerceAtLeast(0)) }
 
+        val wallpaperRepository = WallpaperRepository.getInstance(applicationContext)
+        if (wallpaperStateJob == null) {
+            wallpaperStateJob = viewModelScope.launch {
+                wallpaperRepository.appState.collectLatest { wallpaperState ->
+                    applyLauncherLayout(
+                        context = applicationContext,
+                        pageCount = wallpaperState.calibration.pageCount,
+                    )
+                }
+            }
+        }
+
         if (!appsLoaded) {
             appsLoaded = true
-            loadInstalledApps(context.applicationContext)
+            loadInstalledApps(applicationContext)
         }
         handleIntent(context, intent)
     }
@@ -113,6 +130,66 @@ class TakeoverHomeViewModel : ViewModel() {
         )
         _uiState.update { it.copy(homePageIndex = safeIndex) }
         context.putConfig(AppConfig.LAUNCHER_HOME_PAGE_INDEX, safeIndex.toString())
+    }
+
+    fun pinApp(context: Context, entry: LaunchableAppEntry, pageIndex: Int) {
+        val safePage = pageIndex.coerceIn(0, (_uiState.value.workspacePages.size - 1).coerceAtLeast(0))
+        val assignments = readPinnedApps(context).toMutableMap()
+        assignments[entry.packageName] = safePage
+        writePinnedApps(context, assignments)
+        applyLauncherLayout(context, _uiState.value.workspacePages.size)
+    }
+
+    fun unpinApp(context: Context, packageName: String) {
+        val assignments = readPinnedApps(context).toMutableMap()
+        assignments.remove(packageName)
+        writePinnedApps(context, assignments)
+        applyLauncherLayout(context, _uiState.value.workspacePages.size)
+    }
+
+    fun clearIconBounds() {
+        iconBoundsMap.clear()
+        scheduleBoundsPush()
+    }
+
+    private fun readPinnedApps(context: Context): Map<String, Int> =
+        context.getConfigString(AppConfig.LAUNCHER_PINNED_APPS)
+            .split(';')
+            .mapNotNull { token ->
+                val separator = token.lastIndexOf('@')
+                if (separator <= 0) return@mapNotNull null
+                val packageName = token.substring(0, separator)
+                val pageIndex = token.substring(separator + 1).toIntOrNull()
+                if (packageName.isBlank() || pageIndex == null || pageIndex < 0) null
+                else packageName to pageIndex
+            }
+            .toMap()
+
+    private fun writePinnedApps(context: Context, assignments: Map<String, Int>) {
+        val serialized = assignments.entries
+            .sortedBy { it.key }
+            .joinToString(";") { "${it.key}@${it.value}" }
+        context.putConfig(AppConfig.LAUNCHER_PINNED_APPS, serialized)
+    }
+
+    private fun applyLauncherLayout(context: Context, pageCount: Int) {
+        val current = _uiState.value
+        val plan = LauncherPageAllocator.allocate(
+            allApps = current.allApps,
+            requestedHomePageIndex = current.homePageIndex,
+            pageCount = pageCount,
+            pinnedAppPages = readPinnedApps(context),
+        )
+        _uiState.update {
+            it.copy(
+                dockApps = emptyList(),
+                workspacePages = plan.pages,
+                homePageIndex = plan.homePageIndex,
+            )
+        }
+        if (current.homePageIndex != plan.homePageIndex) {
+            context.putConfig(AppConfig.LAUNCHER_HOME_PAGE_INDEX, plan.homePageIndex.toString())
+        }
     }
 
     fun updateSearchQuery(query: String) {
@@ -286,17 +363,15 @@ class TakeoverHomeViewModel : ViewModel() {
                 )
             }
 
-            val plan = LauncherPageAllocator.allocate(
-                allApps = entries,
-                requestedHomePageIndex = _uiState.value.homePageIndex,
-            )
             _uiState.update { current ->
                 current.copy(
-                    dockApps = plan.dockApps,
-                    workspacePages = plan.pages,
+                    dockApps = emptyList(),
                     allApps = entries.sortedBy { it.label.lowercase() },
-                    homePageIndex = plan.homePageIndex,
                 )
+            }
+            appContext?.let { context ->
+                val pageCount = WallpaperRepository.getInstance(context).appState.value.calibration.pageCount
+                applyLauncherLayout(context, pageCount)
             }
 
             val icons = HashMap<String, ImageBitmap?>(entries.size)

@@ -107,12 +107,23 @@ class TakeoverHomeActivity : ComponentActivity() {
                     onRefreshTasks = { viewModel.refreshTasks(forceRefresh = true) },
                     onExportDiagnostics = { exportDiagnostics() },
                     onOpenSettings = {
+                        // EdgeX's own settings remain separate from wallpaper controls.
                         startActivity(
                             Intent(this@TakeoverHomeActivity, MainActivity::class.java).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                             },
                         )
                     },
+                    onOpenWallpaperSettings = {
+                        startActivity(
+                            Intent(this@TakeoverHomeActivity, com.example.MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    },
+                    onPinApp = { entry, pageIndex ->
+                        viewModel.pinApp(this@TakeoverHomeActivity, entry, pageIndex)
+                    },
+                    onClearIconBounds = { viewModel.clearIconBounds() },
                     onReportIconBounds = { pkg, rect -> viewModel.reportIconBounds(pkg, rect) },
                     onReportFirstRecentsCardBounds = { rect -> viewModel.reportFirstRecentsCardBounds(rect) },
                 )

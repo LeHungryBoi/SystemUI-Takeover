@@ -33,7 +33,8 @@ class ActionSelectionActivity : AppCompatActivity() {
             code == "back" -> R.drawable.ic_arrow_back
             code == "home" -> R.drawable.ic_home
             code == "recents" -> R.drawable.ic_recents
-            code == "expand_notifications" -> R.drawable.ic_notifications
+            code == "expand_notifications" || code == AppConfig.TAKEOVER_SHADE_ACTION || code == AppConfig.TAKEOVER_NOTIFICATIONS_ACTION -> R.drawable.ic_notifications
+            code == AppConfig.TAKEOVER_QUICK_SETTINGS_ACTION -> R.drawable.ic_quick_settings
             code == AppConfig.NATIVE_QUICK_SETTINGS_ACTION || code == AppConfig.QUICK_SETTINGS_PANEL_ACTION -> R.drawable.ic_quick_settings
             code.startsWith("shell:") -> R.drawable.ic_terminal
             code == "sub_gesture" -> R.drawable.ic_sub_gesture
@@ -136,6 +137,9 @@ class ActionSelectionActivity : AppCompatActivity() {
                 "home" -> R.string.action_home
                 "recents" -> R.string.action_recents
                 "expand_notifications" -> R.string.action_expand_notifications
+                AppConfig.TAKEOVER_SHADE_ACTION -> R.string.action_takeover_shade
+                AppConfig.TAKEOVER_NOTIFICATIONS_ACTION -> R.string.action_takeover_notifications
+                AppConfig.TAKEOVER_QUICK_SETTINGS_ACTION -> R.string.action_takeover_quick_settings
                 AppConfig.NATIVE_QUICK_SETTINGS_ACTION -> R.string.action_expand_quick_settings
                 "clear_background" -> R.string.action_clear_background
                 "freezer_drawer" -> R.string.action_freezer_drawer
@@ -186,6 +190,9 @@ class ActionSelectionActivity : AppCompatActivity() {
         ActionItem(getString(R.string.action_expand_quick_settings), AppConfig.NATIVE_QUICK_SETTINGS_ACTION, R.drawable.ic_quick_settings),
         ActionItem(getString(R.string.action_quick_settings_panel), AppConfig.QUICK_SETTINGS_PANEL_ACTION, R.drawable.ic_quick_settings),
         ActionItem(getString(R.string.action_expand_notifications), "expand_notifications", R.drawable.ic_notifications),
+        ActionItem(getString(R.string.action_takeover_shade), AppConfig.TAKEOVER_SHADE_ACTION, R.drawable.ic_notifications),
+        ActionItem(getString(R.string.action_takeover_notifications), AppConfig.TAKEOVER_NOTIFICATIONS_ACTION, R.drawable.ic_notifications),
+        ActionItem(getString(R.string.action_takeover_quick_settings), AppConfig.TAKEOVER_QUICK_SETTINGS_ACTION, R.drawable.ic_quick_settings),
         ActionItem(getString(R.string.action_shell_command), "shell_command", R.drawable.ic_terminal),
         ActionItem(getString(R.string.action_sub_gesture), "sub_gesture", R.drawable.ic_sub_gesture),
         ActionItem(getString(R.string.action_gesture_pointer), AppConfig.GESTURE_POINTER_ACTION, R.drawable.ic_gesture_pointer),

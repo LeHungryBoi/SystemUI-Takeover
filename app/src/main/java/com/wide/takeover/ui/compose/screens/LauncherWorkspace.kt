@@ -121,8 +121,9 @@ fun LauncherWorkspace(
     var appDrawerOpen by remember { mutableStateOf(false) }
     BackHandler(enabled = appDrawerOpen) { appDrawerOpen = false }
 
-    LaunchedEffect(sceneProgress) {
-        if (sceneProgress > 0.02f) appDrawerOpen = false
+    val recentsVisible = sceneProgress > 0.02f
+    LaunchedEffect(recentsVisible) {
+        if (recentsVisible) appDrawerOpen = false
     }
 
     LaunchedEffect(pagerState.currentPage, appDrawerOpen, state.searchQuery.isNotBlank()) {

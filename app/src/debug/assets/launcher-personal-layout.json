@@ -1,0 +1,474 @@
+{
+  "schemaVersion": 1,
+  "pageCount": 3,
+  "homePageIndex": 1,
+  "pages": [
+    [
+      {
+        "type": "app",
+        "label": "Settings",
+        "packageName": "com.android.settings",
+        "aliases": [
+          "设置"
+        ]
+      },
+      {
+        "type": "folder",
+        "id": "folder:tweak",
+        "label": "Tweak",
+        "apps": [
+          {
+            "type": "app",
+            "label": "APK Sweeper",
+            "packageName": "",
+            "aliases": [
+              "APK Sweeper"
+            ]
+          },
+          {
+            "type": "app",
+            "label": "SubScale",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "InstallerX Revived",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "SwiftBackupPrem",
+            "packageName": "org.swiftapps.swiftbackup",
+            "aliases": [
+              "Swift Backup"
+            ]
+          },
+          {
+            "type": "app",
+            "label": "DevCheck",
+            "packageName": "flar2.devcheck",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "FuckClip",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Pixel Telo",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Scheduled Reboot",
+            "packageName": "",
+            "aliases": [
+              "Schedule Reboot"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "app",
+        "label": "Termux",
+        "packageName": "com.termux",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Morphe",
+        "packageName": "",
+        "aliases": [
+          "Morphe"
+        ]
+      },
+      {
+        "type": "app",
+        "label": "PaperPages",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Swift Backup",
+        "packageName": "org.swiftapps.swiftbackup",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "VideoPlayer",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "folder",
+        "id": "folder:freeze",
+        "label": "Freeze",
+        "apps": [
+          {
+            "type": "app",
+            "label": "App Manager",
+            "packageName": "io.github.muntashirakon.AppManager",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Blocker",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "NoWakeLock",
+            "packageName": "",
+            "aliases": []
+          }
+        ]
+      },
+      {
+        "type": "app",
+        "label": "Play Integrity Checker",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Duck Detector",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "KernelSU-Next",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Vector",
+        "packageName": "",
+        "aliases": []
+      }
+    ],
+    [
+      {
+        "type": "app",
+        "label": "RustDesk",
+        "packageName": "com.carriez.flutter_hbb",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Game Killer",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Play 商店",
+        "packageName": "com.android.vending",
+        "aliases": [
+          "Google Play",
+          "Play Store"
+        ]
+      },
+      {
+        "type": "app",
+        "label": "Aurora Store nightly",
+        "packageName": "com.aurora.store",
+        "aliases": [
+          "Aurora Store",
+          "Aurora Store Nightly"
+        ]
+      },
+      {
+        "type": "app",
+        "label": "Obtainium",
+        "packageName": "dev.imranr.obtainium",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Orion Store",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "相册",
+        "packageName": "com.google.android.apps.photos",
+        "aliases": [
+          "Photos",
+          "Google Photos"
+        ]
+      },
+      {
+        "type": "app",
+        "label": "X",
+        "packageName": "com.twitter.android",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Nagram X",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "质感文件",
+        "packageName": "me.zhanghai.android.files",
+        "aliases": [
+          "Material Files",
+          "Files"
+        ]
+      },
+      {
+        "type": "app",
+        "label": "图库",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "U蓝",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "JHentai",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Sonolus",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "folder",
+        "id": "folder:ai",
+        "label": "AI",
+        "apps": [
+          {
+            "type": "app",
+            "label": "Gemini",
+            "packageName": "com.google.android.apps.bard",
+            "aliases": [
+              "Gemini"
+            ]
+          },
+          {
+            "type": "app",
+            "label": "ChatGPT",
+            "packageName": "com.openai.chatgpt",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Qwen",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "DeepSeek",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Lumo: Privacy",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Perplexity",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Grok",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Notebook",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Copilot",
+            "packageName": "com.microsoft.copilot",
+            "aliases": []
+          }
+        ]
+      },
+      {
+        "type": "folder",
+        "id": "folder:communication",
+        "label": "Communication",
+        "apps": [
+          {
+            "type": "app",
+            "label": "电话",
+            "packageName": "com.google.android.dialer",
+            "aliases": [
+              "Phone"
+            ]
+          },
+          {
+            "type": "app",
+            "label": "Proton Mail",
+            "packageName": "ch.protonmail.android",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Outlook",
+            "packageName": "com.microsoft.office.outlook",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Pixel Text",
+            "packageName": "com.google.android.apps.messaging",
+            "aliases": [
+              "Messages"
+            ]
+          },
+          {
+            "type": "app",
+            "label": "Proton Authenticator",
+            "packageName": "",
+            "aliases": []
+          },
+          {
+            "type": "app",
+            "label": "Proton Pass",
+            "packageName": "",
+            "aliases": []
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "type": "app",
+        "label": "Spotify",
+        "packageName": "com.spotify.music",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "YT Music",
+        "packageName": "com.google.android.apps.youtube.music",
+        "aliases": [
+          "YouTube Music"
+        ]
+      },
+      {
+        "type": "app",
+        "label": "Media Converter",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "PiliPlus",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Calculator",
+        "packageName": "com.google.android.calculator",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Memos",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Chrome Beta",
+        "packageName": "com.chrome.beta",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "图库",
+        "packageName": "",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "相册",
+        "packageName": "com.google.android.apps.photos",
+        "aliases": [
+          "Photos",
+          "Google Photos"
+        ]
+      },
+      {
+        "type": "app",
+        "label": "YouTube",
+        "packageName": "com.google.android.youtube",
+        "aliases": []
+      },
+      {
+        "type": "app",
+        "label": "Stremio",
+        "packageName": "com.stremio.one",
+        "aliases": []
+      }
+    ]
+  ],
+  "dock": [
+    {
+      "type": "app",
+      "label": "电话",
+      "packageName": "com.google.android.dialer",
+      "aliases": [
+        "Phone"
+      ]
+    },
+    {
+      "type": "app",
+      "label": "Proton Mail",
+      "packageName": "ch.protonmail.android",
+      "aliases": []
+    },
+    {
+      "type": "app",
+      "label": "Outlook",
+      "packageName": "com.microsoft.office.outlook",
+      "aliases": []
+    },
+    {
+      "type": "app",
+      "label": "Firefox",
+      "packageName": "org.mozilla.firefox",
+      "aliases": []
+    },
+    {
+      "type": "app",
+      "label": "Camera",
+      "packageName": "",
+      "aliases": []
+    }
+  ]
+}

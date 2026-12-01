@@ -21,36 +21,45 @@ import org.json.JSONArray
 
 class NotificationEdgeService : NotificationListenerService() {
 
+    // Cache extracted icon colors per package; null means no colorful color was found
     private val shadeActive = LinkedHashMap<String, StatusBarNotification>()
 
-    override fun onListenerConnected() {
-        super.onListenerConnected()
-        synchronized(shadeLock) {
-            shadeService = this
-            shadeActive.clear()
-            runCatching { activeNotifications?.forEach { shadeActive[it.key] = it } }
-        }
-        superOnShadeConnected()
-    }
-
-    private fun superOnShadeConnected() {
-        Xlog.d(TAG, "Notification shade bridge connected")
-    }
-
-    override fun onListenerDisconnected() {
-        synchronized(shadeLock) {
-            if (shadeService === this) {
-                shadeService = null
-                shadeActive.clear()
+    internal fun shadeSnapshot(): List<android.os.Bundle> = synchronized(shadeLock) {
+        shadeActive.values.sortedByDescending { it.postTime }.map { sbn ->
+            val n = sbn.notification
+            val extras = n.extras
+            val app = runCatching {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
+            }.getOrDefault(sbn.packageName)
+            android.os.Bundle().apply {
+                putString("key", sbn.key)
+                putString("package", sbn.packageName)
+                putString("app", app)
+                putString("title", extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty())
+                putString("text", (extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)
+                    ?: extras?.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty())
+                putLong("postTime", sbn.postTime)
+                putBoolean("ongoing", sbn.isOngoing)
+                putBoolean("clearable", sbn.isClearable)
+                putBoolean("hasContentIntent", n.contentIntent != null)
+                putBoolean("groupSummary", (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0)
             }
         }
-        super.onListenerDisconnected()
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
-        synchronized(shadeLock) { shadeActive[sbn.key] = sbn }
+    internal fun shadeOpen(key: String): Boolean {
+        val sbn = synchronized(shadeLock) { shadeActive[key] } ?: return false
+        return runCatching { sbn.notification.contentIntent?.send() ?: return false; true }.getOrDefault(false)
+    }
 
-    // Cache extracted icon colors per package; null means no colorful color was found
+    internal fun shadeDismiss(key: String): Boolean = runCatching { cancelNotification(key); true }.getOrDefault(false)
+
+    internal fun shadeClearAll(): Boolean = runCatching {
+        synchronized(shadeLock) { shadeActive.values.filter { it.isClearable }.map { it.key } }
+            .forEach { cancelNotification(it) }
+        true
+    }.getOrDefault(false)
+
     private val iconColorCache = HashMap<String, Int?>()
 
     private val lifecycleManager = NotificationLifecycleManager()
@@ -72,6 +81,7 @@ class NotificationEdgeService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        synchronized(shadeLock) { shadeActive[sbn.key] = sbn }
         if (!getConfigBool(AppConfig.EDGE_LIGHTING_ENABLED, true)) return
         if (!isScreenInteractive()) return
         if (!isAllowedPackage(sbn.packageName)) return
@@ -163,6 +173,11 @@ class NotificationEdgeService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        synchronized(shadeLock) {
+            shadeService = this
+            shadeActive.clear()
+            runCatching { activeNotifications?.forEach { shadeActive[it.key] = it } }
+        }
         Xlog.d(TAG, "onListenerConnected")
         runCatching {
             activeNotifications?.forEach { sbn ->
@@ -174,6 +189,12 @@ class NotificationEdgeService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        synchronized(shadeLock) {
+            if (shadeService === this) {
+                shadeService = null
+                shadeActive.clear()
+            }
+        }
         super.onListenerDisconnected()
         Xlog.d(TAG, "onListenerDisconnected")
         iconColorCache.clear()
@@ -302,6 +323,9 @@ class NotificationEdgeService : NotificationListenerService() {
         runCatching { value.toColorInt() }.getOrElse { DEFAULT_COLOR.toColorInt() }
 
     private companion object {
+        private val shadeLock = Any()
+        @Volatile private var shadeService: NotificationEdgeService? = null
+        internal fun currentShadeService(): NotificationEdgeService? = shadeService
         const val TAG = "NotificationEdgeService"
         const val DEFAULT_COLOR = "#00FFFF"
         // Each ringing pulse sends a 30-second animation so directional effects (comet, flow, etc.)

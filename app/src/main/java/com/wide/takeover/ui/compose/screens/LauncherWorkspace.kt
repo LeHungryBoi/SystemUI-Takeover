@@ -482,18 +482,21 @@ private fun LauncherBottomDock(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             ) {
                 dockItems.take(6).forEach { item ->
+                    val app = item.app
+                    val folder = item.folder
                     when {
-                        item.app != null -> LauncherDockAppTile(
-                            entry = item.app,
-                            icon = appIcons[item.app.packageName],
+                        app != null -> LauncherDockAppTile(
+                            entry = app,
+                            icon = appIcons[app.packageName],
                             onReportBounds = onReportIconBounds,
-                            onClick = { rect -> onLaunchDockApp(item.app, rect) },
+                            onClick = { rect -> onLaunchDockApp(app, rect) },
                         )
-                        item.folder != null -> LauncherDockFolderTile(
-                            folder = item.folder,
+                        folder != null -> LauncherDockFolderTile(
+                            folder = folder,
                             icons = appIcons,
-                            onClick = { onOpenFolder(item.folder) },
+                            onClick = { onOpenFolder(folder) },
                         )
+                        else -> Unit
                     }
                 }
                 LauncherDockAction(

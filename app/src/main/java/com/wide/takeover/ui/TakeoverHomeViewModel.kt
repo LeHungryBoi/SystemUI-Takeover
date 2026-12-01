@@ -184,7 +184,7 @@ class TakeoverHomeViewModel : ViewModel() {
                         }
                     }
                 },
-                dockApps = current.dockApps.filterNot { it.packageName == packageName },
+                dockItems = removeAppFromDock(current.dockItems, packageName),
             )
         }
         appContext?.let(::persistWorkspace)

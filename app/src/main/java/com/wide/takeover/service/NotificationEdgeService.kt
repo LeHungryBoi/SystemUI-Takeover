@@ -322,7 +322,7 @@ class NotificationEdgeService : NotificationListenerService() {
     private fun parseColor(value: String): Int =
         runCatching { value.toColorInt() }.getOrElse { DEFAULT_COLOR.toColorInt() }
 
-    private companion object {
+    companion object {
         private val shadeLock = Any()
         @Volatile private var shadeService: NotificationEdgeService? = null
         internal fun currentShadeService(): NotificationEdgeService? = shadeService

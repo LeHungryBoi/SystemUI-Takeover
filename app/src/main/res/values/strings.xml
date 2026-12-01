@@ -186,6 +186,9 @@
     <string name="action_sub_gesture">Sub-gesture</string>
     <string name="action_gesture_pointer">Gesture pointer</string>
     <string name="action_expand_notifications">Expand Notifications</string>
+    <string name="action_takeover_shade">Takeover Shade (Notifications + Quick Settings)</string>
+    <string name="action_takeover_notifications">Takeover Notifications Only</string>
+    <string name="action_takeover_quick_settings">Takeover Quick Settings Only</string>
     <string name="action_expand_quick_settings">Quick Setting</string>
     <string name="action_clear_background">Clear Background Apps</string>
     <string name="action_launch_app">Launch App</string>

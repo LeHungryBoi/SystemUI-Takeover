@@ -250,6 +250,12 @@ class TakeoverHomeViewModel : ViewModel() {
         if (stored.isNullOrBlank()) persistWorkspace(context)
     }
 
+    fun reloadLauncherLayout(context: Context) {
+        val pageCount = WallpaperRepository.getInstance(context.applicationContext)
+            .appState.value.calibration.pageCount
+        applyLauncherLayout(context.applicationContext, pageCount)
+    }
+
     fun exportLauncherLayoutBackup(): String =
         LauncherLayoutBackup.encode(currentWorkspaceSnapshot())
 

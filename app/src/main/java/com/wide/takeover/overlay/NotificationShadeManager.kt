@@ -172,7 +172,7 @@ private class ShadeWindow(
     }
 
     private fun bindNotifications() {
-        val intent = Intent().setComponent(ComponentName(context, "com.wide.takeover.service.ShadeNotificationBridgeService"))
+        val intent = Intent().setComponent(ComponentName("com.wide.takeover", "com.wide.takeover.service.ShadeNotificationBridgeService"))
         bound = runCatching { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
         if (!bound) renderNotifications(emptyList(), false)
     }

@@ -188,7 +188,7 @@ private class ShadeWindow(
         if (mode == NotificationShadeManager.Mode.QUICK_SETTINGS) return
         notificationList.removeAllViews()
         notificationList.setPadding(0, dp(8), 0,
-            if (mode == NotificationShadeManager.Mode.COMBINED) dp(220) else dp(8))
+            if (mode == NotificationShadeManager.Mode.COMBINED) dp(232) else dp(8))
         if (!connected) {
             notificationList.addView(message("Enable Takeover's notification access to show notifications"))
             notificationList.addView(button("Open notification access settings") {
@@ -249,7 +249,7 @@ private class ShadeWindow(
         qsPanel.orientation = LinearLayout.VERTICAL
         qsPanel.background = rounded(Color.rgb(12, 12, 9), 28f)
         qsPanel.clipToOutline = true
-        qsPanel.setPadding(dp(12), dp(6), dp(12), navBottom + dp(8))
+        qsPanel.setPadding(dp(12), if (expanded) statusTop + dp(6) else dp(6), dp(12), navBottom + dp(8))
         handle.text = "⌃"
         handle.gravity = Gravity.CENTER
         handle.setTextColor(Color.LTGRAY)

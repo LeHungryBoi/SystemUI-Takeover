@@ -12,6 +12,8 @@ Keep this document concise. Update it when launcher behavior changes.
 - Pages render an ordered 3–6-column grid (six by default): app, folder, or reserved empty cell.
 - Folders contain ordered app entries and open as an overlay.
 - Dock entries are independent of page entries.
+- Keep the workspace free of a top search/settings bar; search, settings, and backup live in the app drawer.
+- Tapping a page indicator sets that page as Home.
 - App identity is the package name; label matching is a fallback for imported layouts.
 
 ## Backup and restore

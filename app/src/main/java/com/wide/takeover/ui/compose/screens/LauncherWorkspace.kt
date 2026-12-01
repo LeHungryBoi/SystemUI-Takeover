@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -70,6 +71,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -114,11 +117,16 @@ fun LauncherWorkspace(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalEdgeXColors.current
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val edgeMaxPullPx = with(density) { configuration.screenWidthDp.dp.toPx() * 0.55f }
 
     val pageCount = state.workspacePages.size.coerceAtLeast(1)
     val isOnHomePage = pagerState.currentPage == state.homePageIndex
     val scope = rememberCoroutineScope()
-    val edgeController = remember(pageCount) { com.wide.takeover.ui.LauncherEdgeRevealController() }
+    val edgeController = remember(pageCount, edgeMaxPullPx) {
+        com.wide.takeover.ui.LauncherEdgeRevealController(edgeMaxPullPx)
+    }
     val edgeAnim = remember { Animatable(0f) }
     var edgeFraction by remember { mutableFloatStateOf(0f) }
     var appDrawerOpen by remember { mutableStateOf(false) }
@@ -162,9 +170,12 @@ fun LauncherWorkspace(
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 if (abs(edgeFraction) > 0.0005f) {
                     edgeAnim.snapTo(edgeFraction)
+                    val fastReturn = edgeController.shouldSnapBackFast()
                     edgeAnim.animateTo(
                         targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                        animationSpec = tween(
+                            durationMillis = if (fastReturn) 150 else 350,
+                        ),
                     ) {
                         edgeFraction = value
                         onEdgePullChanged(value)

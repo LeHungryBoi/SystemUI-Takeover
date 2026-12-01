@@ -369,7 +369,7 @@ fun LauncherWorkspace(
         LauncherBottomDock(
             dockApps = state.dockApps,
             appIcons = state.appIcons,
-            onLaunchDockApp = { entry -> onLaunchApp(entry, null) },
+            onLaunchDockApp = { entry, rect -> onLaunchApp(entry, rect) },
             onReportIconBounds = onReportIconBounds,
             onOpenAppDrawer = { appDrawerOpen = !appDrawerOpen },
             onOpenWallpaperSettings = onOpenWallpaperSettings,
@@ -620,7 +620,7 @@ private fun PageIndicatorRow(
 private fun LauncherBottomDock(
     dockApps: List<LaunchableAppEntry>,
     appIcons: Map<String, ImageBitmap?>,
-    onLaunchDockApp: (LaunchableAppEntry) -> Unit,
+    onLaunchDockApp: (LaunchableAppEntry, Rect?) -> Unit,
     onReportIconBounds: (String, Rect) -> Unit,
     onOpenAppDrawer: () -> Unit,
     onOpenWallpaperSettings: () -> Unit,
@@ -644,15 +644,11 @@ private fun LauncherBottomDock(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             ) {
                 dockApps.take(5).forEach { entry ->
-                    LauncherAppTile(
+                    LauncherDockAppTile(
                         entry = entry,
                         icon = appIcons[entry.packageName],
-                        showLabel = false,
-                        reportBounds = true,
                         onReportBounds = onReportIconBounds,
-                        onClick = { onLaunchDockApp(entry) },
-                        modifier = Modifier.width(36.dp),
-                        iconSize = 34.dp,
+                        onClick = { rect -> onLaunchDockApp(entry, rect) },
                     )
                 }
                 LauncherDockAction(
@@ -672,6 +668,47 @@ private fun LauncherBottomDock(
                     icon = EdgeXIcons.CustomRecents,
                     onClick = onOpenRecents,
                     testTag = "launcher_open_recents_button",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherDockAppTile(
+    entry: LaunchableAppEntry,
+    icon: ImageBitmap?,
+    onReportBounds: (String, Rect) -> Unit,
+    onClick: (Rect?) -> Unit,
+) {
+    var measuredRect by remember(entry.packageName) { mutableStateOf<Rect?>(null) }
+    Surface(
+        onClick = { onClick(measuredRect) },
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Transparent,
+        modifier = Modifier
+            .size(36.dp)
+            .onGloballyPositioned { coordinates ->
+                coordinates.toWindowRectOrNull()?.let { rect ->
+                    measuredRect = rect
+                    onReportBounds(entry.packageName, rect)
+                }
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (icon != null) {
+                Image(
+                    bitmap = icon,
+                    contentDescription = entry.label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(EdgeXIcons.Apps),
+                    contentDescription = entry.label,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

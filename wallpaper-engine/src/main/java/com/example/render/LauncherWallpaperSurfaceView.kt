@@ -124,8 +124,12 @@ class LauncherWallpaperSurfaceView @JvmOverloads constructor(
             rawProgress.coerceIn(0f, 1f)
         }
 
-        val delta = position - previousPagePosition
-        previousPagePosition = position
+        // Include the small edge-slip displacement in motion sampling. Fit/blurred-fit
+        // pages often have very little horizontal travel; sampling only the clamped
+        // page index made their resisted edge movement look static and dropped blur.
+        val visualPosition = position + edge * 0.5f
+        val delta = visualPosition - previousPagePosition
+        previousPagePosition = visualPosition
         val blurRadius = if (state.motionBlurEnabled && abs(delta) > 0.0001f) {
             (abs(delta) * surfaceWidth * state.motionBlurStrengthPercent.coerceIn(0, 100) / 100f)
                 .toInt()
@@ -147,7 +151,7 @@ class LauncherWallpaperSurfaceView @JvmOverloads constructor(
             pageA = pageA,
             pageB = pageB,
             progress = progress,
-            pagePosition = position + edge * 0.5f,
+            pagePosition = visualPosition,
             continuousPagePosition = position,
             frameId = frameId,
             frameTimeNanos = System.nanoTime(),

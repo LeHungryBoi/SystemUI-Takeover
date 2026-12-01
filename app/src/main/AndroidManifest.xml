@@ -230,6 +230,10 @@
             android:exported="true" />
 
         <service
+            android:name=".service.ShadeNotificationBridgeService"
+            android:exported="true" />
+
+        <service
             android:name=".service.NotificationEdgeService"
             android:exported="true"
             android:label="@string/edge_lighting_notification_service"

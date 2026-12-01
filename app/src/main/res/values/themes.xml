@@ -16,13 +16,16 @@
         <!-- Customize your theme here. -->
     </style>
 
-    <style name="Theme.EdgeX.RecentsOverlay" parent="Theme.EdgeX">
+    <style name="Theme.EdgeX.TakeoverRedirect" parent="Theme.EdgeX">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
+
+    <style name="Theme.EdgeX.RecentsOverlay" parent="Theme.EdgeX.TakeoverRedirect" />
 
     <!-- The Home activity renders its own launcher wallpaper surface. Never request
          Android's system wallpaper behind this window. -->

@@ -35,6 +35,37 @@ class LauncherEdgeRevealControllerTest {
     }
 
     @Test
+    fun partialReturnKeepsTheSlowSnapBackMode() {
+        val controller = LauncherEdgeRevealController()
+        controller.onPostScroll(110f, atFirstPage = true, atLastPage = false)
+        assertEquals(-55f, controller.consumeReturnDelta(-55f), 0.01f)
+        assertEquals(-0.25f, controller.fraction, 0.01f)
+        assertFalse(controller.shouldSnapBackFast())
+        assertFalse(controller.consumeFastSnapBackRequest())
+    }
+
+    @Test
+    fun crossingThePullOriginKeepsResidualForFastOverlappingRelease() {
+        val controller = LauncherEdgeRevealController()
+        controller.onPostScroll(110f, atFirstPage = true, atLastPage = false)
+        assertEquals(-110f, controller.consumeReturnDelta(-140f), 0.01f)
+        assertEquals(-0.5f, controller.fraction, 0.01f)
+        assertTrue(controller.shouldSnapBackFast())
+        assertTrue(controller.consumeFastSnapBackRequest())
+        assertFalse(controller.consumeFastSnapBackRequest())
+    }
+
+    @Test
+    fun pullDistanceScalesToTheLauncherViewport() {
+        val controller = LauncherEdgeRevealController(maxPullPx = 550f)
+        assertEquals(
+            -0.5f,
+            controller.onPostScroll(275f, atFirstPage = true, atLastPage = false)!!,
+            0.01f,
+        )
+    }
+
+    @Test
     fun releaseResetClearsEdgeState() {
         val controller = LauncherEdgeRevealController()
         controller.onPostScroll(100f, atFirstPage = true, atLastPage = false)

@@ -341,6 +341,9 @@ fun LauncherWorkspace(
                                         icons = state.appIcons,
                                         onClick = { openedFolder = folder },
                                     )
+                                    item.isSpacer -> Spacer(
+                                        modifier = Modifier.fillMaxWidth().height(82.dp),
+                                    )
                                 }
                             }
                         }

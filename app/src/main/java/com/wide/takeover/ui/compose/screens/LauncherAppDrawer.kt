@@ -55,6 +55,7 @@ internal fun LauncherAppDrawer(
     onLaunchApp: (LaunchableAppEntry, Rect?) -> Unit,
     onPinApp: (LaunchableAppEntry, Int) -> Unit,
     onReportIconBounds: (String, Rect) -> Unit,
+    onOpenBackup: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -99,8 +100,13 @@ internal fun LauncherAppDrawer(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    androidx.compose.material3.TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.compose_back))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        androidx.compose.material3.TextButton(onClick = onOpenBackup) {
+                            Text(stringResource(R.string.launcher_backup_button))
+                        }
+                        androidx.compose.material3.TextButton(onClick = onDismiss) {
+                            Text(stringResource(R.string.compose_back))
+                        }
                     }
                 }
                 LazyVerticalGrid(

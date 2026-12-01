@@ -61,7 +61,7 @@ class TakeoverHomeViewModel : ViewModel() {
     private var firstRecentsCardBounds: Rect? = null
 
     private var appsLoaded = false
-    private var appsCatalogLoaded = false
+    @Volatile private var appsCatalogLoaded = false
     private var snapshotJob: Job? = null
     private var boundsPushJob: Job? = null
     private var sessionObserverJob: Job? = null
@@ -251,7 +251,12 @@ class TakeoverHomeViewModel : ViewModel() {
         if (current.homePageIndex != resolved.homePageIndex) {
             context.putConfig(AppConfig.LAUNCHER_HOME_PAGE_INDEX, resolved.homePageIndex.toString())
         }
-        if (stored.isNullOrBlank()) persistWorkspace(context)
+        val storedLayoutNeedsNormalization = stored.isNullOrBlank() ||
+            resolved.pageCount != runCatching { org.json.JSONObject(stored).optInt("pageCount", resolved.pageCount) }
+                .getOrDefault(resolved.pageCount) ||
+            resolved.homePageIndex != runCatching { org.json.JSONObject(stored).optInt("homePageIndex", resolved.homePageIndex) }
+                .getOrDefault(resolved.homePageIndex)
+        if (storedLayoutNeedsNormalization) persistWorkspace(context)
     }
 
     fun reloadLauncherLayout(context: Context) {

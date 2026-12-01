@@ -51,6 +51,7 @@ fun TakeoverHomeScreen(
     onRefreshTasks: () -> Unit,
     onExportDiagnostics: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLayoutBackup: () -> Unit,
     onOpenWallpaperSettings: () -> Unit,
     onPinApp: (LaunchableAppEntry, Int) -> Unit,
     onClearIconBounds: () -> Unit,
@@ -227,6 +228,7 @@ fun TakeoverHomeScreen(
                 scope.launch { sceneProgress.animateTo(1f, settleSpring) }
             },
             onOpenSettings = onOpenSettings,
+            onOpenLayoutBackup = onOpenLayoutBackup,
             onOpenWallpaperSettings = onOpenWallpaperSettings,
             onPinApp = onPinApp,
             onClearIconBounds = onClearIconBounds,

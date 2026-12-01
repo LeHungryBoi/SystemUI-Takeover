@@ -62,7 +62,7 @@ fun TakeoverHomeScreen(
     val density = LocalDensity.current
     val dragRangePx = with(density) { 260.dp.toPx() }.coerceAtLeast(240f)
 
-    val recentsProgress = remember {
+    val sceneProgress = remember {
         Animatable(if (modeSignal.first == RecentTasksController.MODE_RECENTS) 1f else 0f)
     }
     var activeScrubMode by remember { mutableIntStateOf(RecentTasksController.MODE_RECENTS) }
@@ -106,10 +106,10 @@ fun TakeoverHomeScreen(
         val (requestedMode, _) = modeSignal
         if (requestedMode == RecentTasksController.MODE_RECENTS) {
             onRefreshTasks()
-            recentsProgress.animateTo(1f, settleSpring)
+            sceneProgress.animateTo(1f, settleSpring)
         } else {
-            val wasInLauncher = recentsProgress.value < 0.08f
-            recentsProgress.animateTo(0f, settleSpring)
+            val wasInLauncher = sceneProgress.value < 0.08f
+            sceneProgress.animateTo(0f, settleSpring)
             val homeIdx = state.homePageIndex.coerceIn(0, (state.workspacePages.size - 1).coerceAtLeast(0))
             if (wasInLauncher && pagerState.currentPage != homeIdx) {
                 pagerState.animateScrollToPage(
@@ -127,26 +127,26 @@ fun TakeoverHomeScreen(
                     activeScrubMode = event.targetMode
                     if (event.targetMode == RecentTasksController.MODE_RECENTS) {
                         onRefreshTasks()
-                    } else if (recentsProgress.value > 0f) {
-                        recentsProgress.snapTo(0f)
+                    } else if (sceneProgress.value > 0f) {
+                        sceneProgress.snapTo(0f)
                     }
                 }
                 is TakeoverSessionHolder.ScrubEvent.Progress -> {
                     if (activeScrubMode == RecentTasksController.MODE_RECENTS) {
                         val mapped = (event.progress / 0.85f).coerceIn(0f, 1f)
-                        recentsProgress.snapTo(mapped)
-                    } else if (recentsProgress.value > 0f) {
-                        recentsProgress.snapTo(0f)
+                        sceneProgress.snapTo(mapped)
+                    } else if (sceneProgress.value > 0f) {
+                        sceneProgress.snapTo(0f)
                     }
                 }
                 is TakeoverSessionHolder.ScrubEvent.Settle -> {
                     when (event.outcome) {
                         UnifiedGestureTransitionController.OUTCOME_SETTLE_TO_RECENTS -> {
                             onRefreshTasks()
-                            recentsProgress.animateTo(1f, settleSpring)
+                            sceneProgress.animateTo(1f, settleSpring)
                         }
                         UnifiedGestureTransitionController.OUTCOME_SETTLE_TO_LAUNCHER -> {
-                            recentsProgress.animateTo(0f, settleSpring)
+                            sceneProgress.animateTo(0f, settleSpring)
                             val homeIdx = state.homePageIndex.coerceIn(
                                 0,
                                 (state.workspacePages.size - 1).coerceAtLeast(0),
@@ -156,7 +156,7 @@ fun TakeoverHomeScreen(
                             }
                         }
                         else -> {
-                            recentsProgress.snapTo(0f)
+                            sceneProgress.snapTo(0f)
                         }
                     }
                 }
@@ -166,8 +166,8 @@ fun TakeoverHomeScreen(
 
     BackHandler {
         when {
-            recentsProgress.value > 0.15f -> {
-                scope.launch { recentsProgress.animateTo(0f, settleSpring) }
+            sceneProgress.value > 0.15f -> {
+                scope.launch { sceneProgress.animateTo(0f, settleSpring) }
             }
             state.searchQuery.isNotEmpty() -> {
                 onUpdateSearchQuery("")
@@ -183,7 +183,7 @@ fun TakeoverHomeScreen(
         }
     }
 
-    val p = recentsProgress.value.coerceIn(0f, 1f)
+    val p = sceneProgress.value.coerceIn(0f, 1f)
     val topScrimAlpha = lerp(0.14f, 0.86f, p)
     val bottomScrimAlpha = lerp(0.24f, 0.94f, p)
 
@@ -224,7 +224,7 @@ fun TakeoverHomeScreen(
             onUpdateSearchQuery = onUpdateSearchQuery,
             onOpenRecents = {
                 onRefreshTasks()
-                scope.launch { recentsProgress.animateTo(1f, settleSpring) }
+                scope.launch { sceneProgress.animateTo(1f, settleSpring) }
             },
             onOpenSettings = onOpenSettings,
             onOpenWallpaperSettings = onOpenWallpaperSettings,
@@ -235,30 +235,24 @@ fun TakeoverHomeScreen(
             onScrubRecentsDelta = { dragAmount ->
                 scope.launch {
                     val delta = (-dragAmount / dragRangePx)
-                    val next = (recentsProgress.value + delta).coerceIn(0f, 1f)
-                    if (recentsProgress.value <= 0.02f && next > 0.02f) {
+                    val next = (sceneProgress.value + delta).coerceIn(0f, 1f)
+                    if (sceneProgress.value <= 0.02f && next > 0.02f) {
                         onRefreshTasks()
                     }
-                    recentsProgress.snapTo(next)
+                    sceneProgress.snapTo(next)
                 }
             },
             onScrubRecentsRelease = {
                 scope.launch {
-                    if (recentsProgress.value >= 0.22f) {
+                    if (sceneProgress.value >= 0.22f) {
                         onRefreshTasks()
-                        recentsProgress.animateTo(1f, settleSpring)
+                        sceneProgress.animateTo(1f, settleSpring)
                     } else {
-                        recentsProgress.animateTo(0f, settleSpring)
+                        sceneProgress.animateTo(0f, settleSpring)
                     }
                 }
             },
-            modifier = Modifier.graphicsLayer {
-                val launcherScale = lerp(1f, 0.88f, p)
-                scaleX = launcherScale
-                scaleY = launcherScale
-                rotationZ = lerp(0f, -4f, p)
-                alpha = (1f - p * 1.35f).coerceIn(0f, 1f)
-            },
+            sceneProgress = p,
         )
 
         if (p > 0.01f) {
@@ -270,21 +264,21 @@ fun TakeoverHomeScreen(
                 onToggleViewMode = onToggleViewMode,
                 onExportDiagnostics = onExportDiagnostics,
                 onReturnToLauncher = {
-                    scope.launch { recentsProgress.animateTo(0f, settleSpring) }
+                    scope.launch { sceneProgress.animateTo(0f, settleSpring) }
                 },
                 onReportFirstCardBounds = onReportFirstRecentsCardBounds,
                 onScrubDownDelta = { dragAmount ->
                     scope.launch {
                         val delta = dragAmount / dragRangePx
-                        recentsProgress.snapTo((recentsProgress.value - delta).coerceIn(0f, 1f))
+                        sceneProgress.snapTo((sceneProgress.value - delta).coerceIn(0f, 1f))
                     }
                 },
                 onScrubDownRelease = {
                     scope.launch {
-                        if (recentsProgress.value < 0.78f) {
-                            recentsProgress.animateTo(0f, settleSpring)
+                        if (sceneProgress.value < 0.78f) {
+                            sceneProgress.animateTo(0f, settleSpring)
                         } else {
-                            recentsProgress.animateTo(1f, settleSpring)
+                            sceneProgress.animateTo(1f, settleSpring)
                         }
                     }
                 },

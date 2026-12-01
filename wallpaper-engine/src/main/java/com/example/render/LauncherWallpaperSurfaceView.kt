@@ -103,11 +103,17 @@ class LauncherWallpaperSurfaceView @JvmOverloads constructor(
         val pageA: Int
         val pageB: Int
         val rawProgress: Float
-        if (abs(edge) > EdgeOverScrollController.FRACTION_EPSILON) {
-            pageA = if (edge < 0f) 0 else pageCount - 1
+        val edgePage = if (edge < 0f) 0 else pageCount - 1
+        val edgePullStillAtBoundary = abs(edge) > EdgeOverScrollController.FRACTION_EPSILON &&
+            abs(position - edgePage.toFloat()) <= 0.0005f
+        if (edgePullStillAtBoundary) {
+            pageA = edgePage
             pageB = pageA
             rawProgress = 0f
         } else {
+            // Once a reversal crosses the pull origin, let the pager's next-page
+            // motion continue underneath the decaying edge residual. The renderer
+            // already applies that residual to the outgoing edge page.
             pageA = floor(position).toInt().coerceIn(0, pageCount - 1)
             pageB = (pageA + 1).coerceAtMost(pageCount - 1)
             rawProgress = if (pageA == pageB) 0f else position - pageA

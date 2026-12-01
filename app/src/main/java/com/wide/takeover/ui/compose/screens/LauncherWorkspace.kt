@@ -149,7 +149,22 @@ fun LauncherWorkspace(
                 if (returned != 0f) {
                     edgeFraction = edgeController.fraction
                     onEdgePullChanged(edgeFraction)
-                    scope.launch { edgeAnim.snapTo(edgeFraction) }
+                    if (edgeController.consumeFastSnapBackRequest()) {
+                        val releaseStart = edgeFraction
+                        scope.launch {
+                            edgeAnim.snapTo(releaseStart)
+                            edgeAnim.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(durationMillis = 150),
+                            ) {
+                                edgeFraction = value
+                                onEdgePullChanged(value)
+                            }
+                            edgeController.reset()
+                        }
+                    } else {
+                        scope.launch { edgeAnim.snapTo(edgeFraction) }
+                    }
                     return Offset(returned, 0f)
                 }
                 return Offset.Zero

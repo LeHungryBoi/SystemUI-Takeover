@@ -94,7 +94,7 @@ fun TakeoverHomeScreen(
     }
 
     LaunchedEffect(state.homePageIndex, state.allApps.isNotEmpty(), pageCount) {
-        if (!didInitialHomeSync && state.allApps.isNotEmpty()) {
+        if (state.allApps.isNotEmpty()) {
             didInitialHomeSync = true
             val target = state.homePageIndex.coerceIn(0, pageCount - 1)
             if (pagerState.currentPage != target) {

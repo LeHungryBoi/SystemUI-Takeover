@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 data class TakeoverHomeUiState(
-    val dockApps: List<LaunchableAppEntry> = emptyList(),
+    val dockItems: List<LauncherWorkspaceItem> = emptyList(),
     val workspacePages: List<List<LauncherWorkspaceItem>> = listOf(emptyList(), emptyList()),
     val workspaceColumns: Int = LauncherLayoutBackup.DEFAULT_COLUMNS,
     val allApps: List<LaunchableAppEntry> = emptyList(),
@@ -157,7 +157,12 @@ class TakeoverHomeViewModel : ViewModel() {
                 app = entry,
             ) else withoutApp
         }
-        _uiState.update { it.copy(workspacePages = nextPages, dockApps = it.dockApps.filterNot { app -> app.packageName == entry.packageName }) }
+        _uiState.update { current ->
+            current.copy(
+                workspacePages = nextPages,
+                dockItems = removeAppFromDock(current.dockItems, entry.packageName),
+            )
+        }
         persistWorkspace(context)
     }
 
@@ -183,6 +188,20 @@ class TakeoverHomeViewModel : ViewModel() {
             )
         }
         appContext?.let(::persistWorkspace)
+    }
+
+    private fun removeAppFromDock(
+        items: List<LauncherWorkspaceItem>,
+        packageName: String,
+    ): List<LauncherWorkspaceItem> = items.mapNotNull { item ->
+        when {
+            item.app?.packageName == packageName -> null
+            item.folder != null -> {
+                val children = item.folder.apps.filterNot { it.packageName == packageName }
+                if (children.isEmpty()) null else item.copy(folder = item.folder.copy(apps = children))
+            }
+            else -> item
+        }
     }
 
     fun clearIconBounds() {
@@ -242,7 +261,7 @@ class TakeoverHomeViewModel : ViewModel() {
         }
         _uiState.update {
             it.copy(
-                dockApps = resolved.dockApps,
+                dockItems = resolved.dockItems,
                 workspacePages = resolved.pages,
                 workspaceColumns = resolved.columns,
                 homePageIndex = resolved.homePageIndex,
@@ -284,7 +303,7 @@ class TakeoverHomeViewModel : ViewModel() {
             it.copy(
                 workspacePages = result.layout.pages,
                 workspaceColumns = result.layout.columns,
-                dockApps = result.layout.dockApps,
+                dockItems = result.layout.dockItems,
                 homePageIndex = result.layout.homePageIndex,
             )
         }
@@ -300,7 +319,7 @@ class TakeoverHomeViewModel : ViewModel() {
             homePageIndex = state.homePageIndex.coerceIn(0, (state.workspacePages.size - 1).coerceAtLeast(0)),
             pages = state.workspacePages,
             columns = state.workspaceColumns,
-            dockApps = state.dockApps,
+            dockItems = state.dockItems,
         )
     }
 
@@ -482,7 +501,7 @@ class TakeoverHomeViewModel : ViewModel() {
             appsCatalogLoaded = true
             _uiState.update { current ->
                 current.copy(
-                    dockApps = emptyList(),
+                    dockItems = emptyList(),
                     allApps = entries.sortedBy { it.label.lowercase() },
                 )
             }

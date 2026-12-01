@@ -734,4 +734,19 @@
     <string name="launcher_drawer_title">Apps</string>
     <string name="launcher_drawer_hint">Hold an icon and drag it upward to add it to this page</string>
     <string name="launcher_wallpaper_settings">Wallpapers</string>
+    <string name="launcher_backup_button">Backup</string>
+    <string name="launcher_backup_title">Launcher backup</string>
+    <string name="launcher_backup_description">Export or restore your workspace layout. Backup files can be moved between devices.</string>
+    <string name="launcher_backup_includes_title">Included in backup</string>
+    <string name="launcher_backup_includes">Wallpaper pages, icon order, folders and their apps, dock apps, and home-page selection.</string>
+    <string name="launcher_backup_export">Export launcher backup</string>
+    <string name="launcher_backup_import">Import launcher backup</string>
+    <string name="launcher_backup_nothing_to_export">There is no saved launcher layout to export yet.</string>
+    <string name="launcher_backup_exported">Launcher backup exported</string>
+    <string name="launcher_backup_failed">Backup operation failed: %s</string>
+    <string name="launcher_backup_restored">Launcher layout restored (%1$d items)</string>
+    <string name="launcher_backup_restored_with_missing">Restored %1$d items; %2$d apps were not installed or could not be matched</string>
+    <string name="launcher_developer_area">Developer tools</string>
+    <string name="launcher_developer_area_description">Visible in debug builds only. The personal layout file is isolated and can be removed independently.</string>
+    <string name="launcher_load_personal_preset">Load my desktop preset</string>
 </resources>

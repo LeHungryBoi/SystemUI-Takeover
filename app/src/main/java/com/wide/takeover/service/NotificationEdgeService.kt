@@ -21,6 +21,35 @@ import org.json.JSONArray
 
 class NotificationEdgeService : NotificationListenerService() {
 
+    private val shadeActive = LinkedHashMap<String, StatusBarNotification>()
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        synchronized(shadeLock) {
+            shadeService = this
+            shadeActive.clear()
+            runCatching { activeNotifications?.forEach { shadeActive[it.key] = it } }
+        }
+        superOnShadeConnected()
+    }
+
+    private fun superOnShadeConnected() {
+        Xlog.d(TAG, "Notification shade bridge connected")
+    }
+
+    override fun onListenerDisconnected() {
+        synchronized(shadeLock) {
+            if (shadeService === this) {
+                shadeService = null
+                shadeActive.clear()
+            }
+        }
+        super.onListenerDisconnected()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        synchronized(shadeLock) { shadeActive[sbn.key] = sbn }
+
     // Cache extracted icon colors per package; null means no colorful color was found
     private val iconColorCache = HashMap<String, Int?>()
 
@@ -107,6 +136,7 @@ class NotificationEdgeService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
+        synchronized(shadeLock) { shadeActive.remove(sbn.key) }
         handleNotificationRemoved(sbn, reason)
     }
 
@@ -115,6 +145,7 @@ class NotificationEdgeService : NotificationListenerService() {
     }
 
     private fun handleNotificationRemoved(sbn: StatusBarNotification, reason: Int) {
+        synchronized(shadeLock) { shadeActive.remove(sbn.key) }
         Xlog.d(TAG, "handleNotificationRemoved: key=${sbn.key}, reason=$reason, isOngoing=${sbn.isOngoing}")
         lifecycleManager.onNotificationRemoved(sbn.key, reason)
         if (sbn.key == ringingKey) stopRingingPulse()

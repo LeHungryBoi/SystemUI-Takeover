@@ -67,7 +67,6 @@ fun TakeoverHomeScreen(
         Animatable(if (modeSignal.first == RecentTasksController.MODE_RECENTS) 1f else 0f)
     }
     var activeScrubMode by remember { mutableIntStateOf(RecentTasksController.MODE_RECENTS) }
-    var didInitialHomeSync by remember { mutableStateOf(false) }
 
     var wallpaperSurface by remember { mutableStateOf<LauncherWallpaperSurfaceView?>(null) }
     var wallpaperEdgeFraction by remember { mutableFloatStateOf(0f) }
@@ -95,7 +94,6 @@ fun TakeoverHomeScreen(
 
     LaunchedEffect(state.homePageIndex, state.allApps.isNotEmpty(), pageCount) {
         if (state.allApps.isNotEmpty()) {
-            didInitialHomeSync = true
             val target = state.homePageIndex.coerceIn(0, pageCount - 1)
             if (pagerState.currentPage != target) {
                 pagerState.scrollToPage(target)

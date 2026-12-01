@@ -188,7 +188,7 @@ private class ShadeWindow(
         if (mode == NotificationShadeManager.Mode.QUICK_SETTINGS) return
         notificationList.removeAllViews()
         notificationList.setPadding(0, dp(8), 0,
-            if (mode == NotificationShadeManager.Mode.COMBINED) dp(160) else dp(8))
+            if (mode == NotificationShadeManager.Mode.COMBINED) dp(220) else dp(8))
         if (!connected) {
             notificationList.addView(message("Enable Takeover's notification access to show notifications"))
             notificationList.addView(button("Open notification access settings") {
@@ -272,7 +272,7 @@ private class ShadeWindow(
         qsScroll.isVerticalScrollBarEnabled = false
         qsScroll.addView(qsContent)
         qsPanel.addView(qsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(qsPanel, FrameLayout.LayoutParams(-1, if (expanded) screenHeight else dp(160), Gravity.BOTTOM))
+        root.addView(qsPanel, FrameLayout.LayoutParams(-1, if (expanded) screenHeight else dp(220), Gravity.BOTTOM))
         renderQuickSettings()
     }
 
@@ -346,7 +346,7 @@ private class ShadeWindow(
         expanded = value
         renderQuickSettings()
         val lp = qsPanel.layoutParams as FrameLayout.LayoutParams
-        lp.height = if (expanded) screenHeight else dp(160)
+        lp.height = if (expanded) screenHeight else dp(220)
         qsPanel.layoutParams = lp
         handle.text = if (expanded) "⌄" else "⌃"
     }

@@ -122,7 +122,7 @@ fun LauncherWorkspace(
     val edgeMaxPullPx = with(density) { configuration.screenWidthDp.dp.toPx() * 0.55f }
     val workspaceColumns = state.workspaceColumns.coerceIn(3, 8)
     val workspaceIconSize = (
-        (configuration.screenWidthDp.dp - 40.dp - 8.dp * (workspaceColumns - 1)) / workspaceColumns
+        (configuration.screenWidthDp.dp - 40.dp - 8.dp * (workspaceColumns - 1).toFloat()) / workspaceColumns.toFloat()
     ).coerceIn(38.dp, 54.dp)
 
     val pageCount = state.workspacePages.size.coerceAtLeast(1)

@@ -24,10 +24,12 @@
         <item name="android:windowShowWallpaper">false</item>
     </style>
 
+    <!-- The Home activity renders its own launcher wallpaper surface. Never request
+         Android's system wallpaper behind this window. -->
     <style name="Theme.EdgeX.HomeWallpaper" parent="Theme.EdgeX">
-        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
-        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowShowWallpaper">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

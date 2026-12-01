@@ -555,6 +555,7 @@ private fun PageIndicatorRow(
     currentPage: Int,
     homePageIndex: Int,
     pageCount: Int,
+    onSetHomePage: (Int) -> Unit,
 ) {
     val colors = LocalEdgeXColors.current
     Row(
@@ -572,17 +573,25 @@ private fun PageIndicatorRow(
             )
             Box(
                 modifier = Modifier
-                    .height(8.dp)
-                    .width(width)
+                    .size(width = width + 12.dp, height = 24.dp)
                     .clip(CircleShape)
-                    .background(
-                        when {
-                            active -> colors.accent
-                            isHome -> colors.accent.copy(alpha = 0.55f)
-                            else -> Color.White.copy(alpha = 0.36f)
-                        },
-                    ),
-            )
+                    .clickable { onSetHomePage(idx) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(8.dp)
+                        .width(width)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                active -> colors.accent
+                                isHome -> colors.accent.copy(alpha = 0.55f)
+                                else -> Color.White.copy(alpha = 0.36f)
+                            },
+                        ),
+                )
+            }
         }
     }
 }

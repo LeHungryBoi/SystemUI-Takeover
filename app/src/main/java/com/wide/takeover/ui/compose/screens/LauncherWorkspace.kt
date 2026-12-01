@@ -324,10 +324,11 @@ fun LauncherWorkspace(
         }
 
         LauncherBottomDock(
-            dockApps = state.dockApps,
+            dockItems = state.dockItems,
             appIcons = state.appIcons,
             onLaunchDockApp = { entry, rect -> onLaunchApp(entry, rect) },
             onReportIconBounds = onReportIconBounds,
+            onOpenFolder = { openedFolder = it },
             onOpenAppDrawer = { appDrawerOpen = true; onUpdateSearchQuery("") },
             onOpenWallpaperSettings = onOpenWallpaperSettings,
             onOpenRecents = onOpenRecents,
@@ -454,10 +455,11 @@ private fun PageIndicatorRow(
 
 @Composable
 private fun LauncherBottomDock(
-    dockApps: List<LaunchableAppEntry>,
+    dockItems: List<LauncherWorkspaceItem>,
     appIcons: Map<String, ImageBitmap?>,
     onLaunchDockApp: (LaunchableAppEntry, Rect?) -> Unit,
     onReportIconBounds: (String, Rect) -> Unit,
+    onOpenFolder: (LauncherFolderEntry) -> Unit,
     onOpenAppDrawer: () -> Unit,
     onOpenWallpaperSettings: () -> Unit,
     onOpenRecents: () -> Unit,
@@ -479,13 +481,20 @@ private fun LauncherBottomDock(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             ) {
-                dockApps.take(5).forEach { entry ->
-                    LauncherDockAppTile(
-                        entry = entry,
-                        icon = appIcons[entry.packageName],
-                        onReportBounds = onReportIconBounds,
-                        onClick = { rect -> onLaunchDockApp(entry, rect) },
-                    )
+                dockItems.take(6).forEach { item ->
+                    when {
+                        item.app != null -> LauncherDockAppTile(
+                            entry = item.app,
+                            icon = appIcons[item.app.packageName],
+                            onReportBounds = onReportIconBounds,
+                            onClick = { rect -> onLaunchDockApp(item.app, rect) },
+                        )
+                        item.folder != null -> LauncherDockFolderTile(
+                            folder = item.folder,
+                            icons = appIcons,
+                            onClick = { onOpenFolder(item.folder) },
+                        )
+                    }
                 }
                 LauncherDockAction(
                     label = stringResource(R.string.launcher_drawer_title),
@@ -546,6 +555,52 @@ private fun LauncherDockAppTile(
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherDockFolderTile(
+    folder: LauncherFolderEntry,
+    icons: Map<String, ImageBitmap?>,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = LauncherPillBg,
+        border = BorderStroke(1.dp, LauncherPillBorder),
+        modifier = Modifier.size(36.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(3.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            repeat(2) { rowIndex ->
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    repeat(2) { columnIndex ->
+                        val app = folder.apps.getOrNull(rowIndex * 2 + columnIndex)
+                        val icon = app?.let { icons[it.packageName] }
+                        if (icon != null) {
+                            Image(
+                                bitmap = icon,
+                                contentDescription = app.label,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(13.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(13.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(Color.White.copy(alpha = 0.10f)),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

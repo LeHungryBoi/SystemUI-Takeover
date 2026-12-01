@@ -57,6 +57,9 @@ object LauncherLayoutBackup {
         targetPageCount: Int? = null,
     ): LauncherLayoutRestoreResult {
         val root = JSONObject(raw)
+        require(root.optInt("schemaVersion", SCHEMA_VERSION) == SCHEMA_VERSION) {
+            "Unsupported launcher backup version"
+        }
         val byPackage = installedApps.associateBy { it.packageName }
         val byLabel = installedApps.groupBy { it.label.trim().lowercase(Locale.ROOT) }
         val missing = linkedSetOf<String>()

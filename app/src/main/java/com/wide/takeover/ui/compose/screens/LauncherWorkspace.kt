@@ -430,7 +430,10 @@ fun LauncherWorkspace(
                 appDrawerOpen = false
             },
             onReportIconBounds = onReportIconBounds,
-            onOpenBackup = onOpenLayoutBackup,
+            onOpenBackup = {
+                appDrawerOpen = false
+                onOpenLayoutBackup()
+            },
             onDismiss = { appDrawerOpen = false },
         )
     }

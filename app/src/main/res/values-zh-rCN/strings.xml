@@ -733,4 +733,19 @@
     <string name="launcher_drawer_title">应用</string>
     <string name="launcher_drawer_hint">长按图标并向上拖动，即可添加到当前桌面页</string>
     <string name="launcher_wallpaper_settings">壁纸</string>
+    <string name="launcher_backup_button">备份</string>
+    <string name="launcher_backup_title">桌面备份</string>
+    <string name="launcher_backup_description">导出或恢复桌面布局。备份文件可以在设备之间迁移。</string>
+    <string name="launcher_backup_includes_title">备份内容</string>
+    <string name="launcher_backup_includes">壁纸页、图标顺序、资料夹及内部 App、Dock 和主页位置。</string>
+    <string name="launcher_backup_export">导出桌面备份</string>
+    <string name="launcher_backup_import">导入桌面备份</string>
+    <string name="launcher_backup_nothing_to_export">目前没有可导出的桌面布局</string>
+    <string name="launcher_backup_exported">桌面备份已导出</string>
+    <string name="launcher_backup_failed">备份操作失败：%s</string>
+    <string name="launcher_backup_restored">已恢复桌面布局（%1$d 个项目）</string>
+    <string name="launcher_backup_restored_with_missing">已恢复 %1$d 个项目；有 %2$d 个 App 未安装或无法匹配</string>
+    <string name="launcher_developer_area">开发者工具</string>
+    <string name="launcher_developer_area_description">仅调试版本显示。个人桌面布局文件独立存放，可单独删除。</string>
+    <string name="launcher_load_personal_preset">载入我的桌面预设</string>
 </resources>

@@ -35,8 +35,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -49,7 +47,6 @@ import com.wide.takeover.R
 import com.wide.takeover.ui.LaunchableAppEntry
 import com.wide.takeover.ui.TakeoverHomeUiState
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 internal fun LauncherAppDrawer(
@@ -212,15 +209,3 @@ private fun DrawerAppTile(
     }
 }
 
-
-private fun LayoutCoordinates.toWindowRectOrNull(): Rect? {
-    if (size.width <= 0 || size.height <= 0) return null
-    val topLeft = localToWindow(Offset.Zero)
-    val bottomRight = localToWindow(Offset(size.width.toFloat(), size.height.toFloat()))
-    return Rect(
-        topLeft.x.roundToInt(),
-        topLeft.y.roundToInt(),
-        bottomRight.x.roundToInt(),
-        bottomRight.y.roundToInt(),
-    ).takeUnless { it.isEmpty }
-}

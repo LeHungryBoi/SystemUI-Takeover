@@ -4,6 +4,34 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val wallpaperSourceOutput = layout.buildDirectory.dir("generated/pagedWallpaperSources")
+val syncWallpaperSources = tasks.register<Sync>("syncWallpaperSources") {
+    from("../vendor/Paged-Wallpaper/app/src/main/java") {
+        include(
+            "com/example/MainActivity.kt",
+            "com/example/darken/**",
+            "com/example/data/**",
+            "com/example/diagnostics/**",
+            "com/example/power/**",
+            "com/example/render/**",
+            "com/example/transition/**",
+            "com/example/ui/LocaleUtils.kt",
+            "com/example/ui/LocalizedLabels.kt",
+            "com/example/ui/components/**",
+            "com/example/ui/screens/**",
+            "com/example/ui/theme/**",
+            "com/example/util/**",
+        )
+        exclude(
+            "com/example/render/EdgeOverScrollController.kt",
+            "com/example/render/Vulkan**",
+            "com/example/render/WallpaperRenderCoordinator.kt",
+            "com/example/render/WallpaperSceneComposer.kt",
+        )
+    }
+    into(wallpaperSourceOutput)
+}
+
 android {
     namespace = "com.example"
     compileSdk = 36
@@ -25,29 +53,7 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.srcDir("../vendor/Paged-Wallpaper/app/src/main/java")
-            java.filter.include(
-                "com/example/MainActivity.kt",
-                "com/example/darken/**",
-                "com/example/data/**",
-                "com/example/diagnostics/**",
-                "com/example/power/**",
-                "com/example/render/**",
-                "com/example/transition/**",
-                "com/example/ui/LocaleUtils.kt",
-                "com/example/ui/LocalizedLabels.kt",
-                "com/example/integration/**",
-                "com/example/ui/components/**",
-                "com/example/ui/screens/**",
-                "com/example/ui/theme/**",
-                "com/example/util/**",
-            )
-            java.filter.exclude(
-                "com/example/render/EdgeOverScrollController.kt",
-                "com/example/render/Vulkan**",
-                "com/example/render/WallpaperRenderCoordinator.kt",
-                "com/example/render/WallpaperSceneComposer.kt",
-            )
+            java.srcDir(wallpaperSourceOutput)
             res.srcDir("../vendor/Paged-Wallpaper/app/src/main/res")
         }
     }
@@ -60,6 +66,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(syncWallpaperSources)
 }
 
 dependencies {

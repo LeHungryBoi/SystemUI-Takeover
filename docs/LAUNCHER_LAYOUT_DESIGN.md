@@ -9,7 +9,7 @@ Keep this document concise. Update it when launcher behavior changes.
 - Launcher backups store placement, not wallpaper media or wallpaper effects; those remain owned by the wallpaper engine.
 
 ## Workspace layout
-- Pages render an ordered 3–8-column grid (six by default): app, folder, or reserved empty cell.
+- Pages render an ordered 3–6-column grid (six by default): app, folder, or reserved empty cell.
 - Folders contain ordered app entries and open as an overlay.
 - Dock entries are independent of page entries.
 - App identity is the package name; label matching is a fallback for imported layouts.

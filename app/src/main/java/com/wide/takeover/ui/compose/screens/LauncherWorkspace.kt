@@ -107,6 +107,7 @@ fun LauncherWorkspace(
     onEdgePullChanged: (Float) -> Unit,
     onScrubRecentsDelta: (Float) -> Unit,
     onScrubRecentsRelease: () -> Unit,
+    sceneProgress: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalEdgeXColors.current
@@ -119,6 +120,10 @@ fun LauncherWorkspace(
     var edgeFraction by remember { mutableFloatStateOf(0f) }
     var appDrawerOpen by remember { mutableStateOf(false) }
     BackHandler(enabled = appDrawerOpen) { appDrawerOpen = false }
+
+    LaunchedEffect(sceneProgress) {
+        if (sceneProgress > 0.02f) appDrawerOpen = false
+    }
 
     LaunchedEffect(pagerState.currentPage, appDrawerOpen, state.searchQuery.isNotBlank()) {
         onClearIconBounds()
@@ -184,8 +189,21 @@ fun LauncherWorkspace(
                     onDragCancel = { onScrubRecentsRelease() },
                 )
             },
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // The workspace viewport stays full-screen. Only its interactive contents
+        // transform; the launcher wallpaper surface is a separate, stationary layer.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val progress = sceneProgress.coerceIn(0f, 1f)
+                    val contentScale = 1f - (progress * 0.10f)
+                    scaleX = contentScale
+                    scaleY = contentScale
+                    alpha = 1f - (progress * 0.48f)
+                },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         LauncherTopBar(
             searchQuery = state.searchQuery,
             currentPage = pagerState.currentPage,
@@ -304,6 +322,7 @@ fun LauncherWorkspace(
             onOpenWallpaperSettings = onOpenWallpaperSettings,
             onOpenRecents = onOpenRecents,
         )
+        }
     }
 
     if (appDrawerOpen) {

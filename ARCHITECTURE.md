@@ -35,6 +35,8 @@ Takeover (`com.wide.takeover`) is an LSPosed/Xposed gesture launcher built on Ed
 
 ## Launcher workspace and edge reveal
 
+See [docs/LAUNCHER_LAYOUT_DESIGN.md](docs/LAUNCHER_LAYOUT_DESIGN.md) for the concise launcher layout, backup, overreach, and fit-page motion contract.
+
 - The Home activity owns one stable full-screen scene. Its app-owned wallpaper surface is the fixed bottom layer; the Android system wallpaper is not requested. Workspace controls and icons are a separate foreground content layer and are the only launcher elements scaled/dimmed during the transition to Recents.
 - The workspace has three pages by default, all empty unless a package is explicitly pinned. Installed apps remain in the app drawer; long-pressing and dragging an app upward pins it to the current workspace page. No default app dock is auto-populated.
 - The Launcher's pager owns edge gestures. At the first or last page, only the pager's unconsumed horizontal delta becomes an edge-pull fraction. Reversing direction consumes that pull back to zero before the pager can scroll the other way. No wallpaper-service touch callbacks, pointer-ID arbitration, velocity threshold, or content slicing are involved.

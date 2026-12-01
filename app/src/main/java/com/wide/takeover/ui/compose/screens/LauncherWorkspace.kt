@@ -120,6 +120,10 @@ fun LauncherWorkspace(
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val edgeMaxPullPx = with(density) { configuration.screenWidthDp.dp.toPx() * 0.55f }
+    val workspaceColumns = state.workspaceColumns.coerceIn(3, 8)
+    val workspaceIconSize = (
+        (configuration.screenWidthDp.dp - 40.dp - 8.dp * (workspaceColumns - 1)) / workspaceColumns
+    ).coerceIn(38.dp, 54.dp)
 
     val pageCount = state.workspacePages.size.coerceAtLeast(1)
     val isOnHomePage = pagerState.currentPage == state.homePageIndex
@@ -315,10 +319,10 @@ fun LauncherWorkspace(
                         }
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
+                            columns = GridCells.Fixed(workspaceColumns),
                             userScrollEnabled = false,
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
                             modifier = Modifier
                                 .fillMaxSize()
@@ -335,14 +339,16 @@ fun LauncherWorkspace(
                                         reportBounds = isVisiblePage,
                                         onReportBounds = onReportIconBounds,
                                         onClick = { rect -> onLaunchApp(entry, rect) },
+                                        iconSize = workspaceIconSize,
                                     )
                                     folder != null -> LauncherFolderTile(
                                         folder = folder,
                                         icons = state.appIcons,
+                                        iconSize = workspaceIconSize,
                                         onClick = { openedFolder = folder },
                                     )
                                     item.isSpacer -> Spacer(
-                                        modifier = Modifier.fillMaxWidth().height(82.dp),
+                                        modifier = Modifier.fillMaxWidth().height(workspaceIconSize + 28.dp),
                                     )
                                 }
                             }
@@ -702,6 +708,7 @@ private fun LauncherDockAction(
 private fun LauncherFolderTile(
     folder: LauncherFolderEntry,
     icons: Map<String, ImageBitmap?>,
+    iconSize: Dp,
     onClick: () -> Unit,
 ) {
     Column(
@@ -714,13 +721,13 @@ private fun LauncherFolderTile(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Surface(
-            modifier = Modifier.size(54.dp),
+            modifier = Modifier.size(iconSize),
             shape = RoundedCornerShape(16.dp),
             color = Color(0xA6131822),
             border = BorderStroke(1.dp, LauncherPillBorder),
         ) {
             Column(
-                modifier = Modifier.padding(6.dp),
+                modifier = Modifier.padding(iconSize * 0.11f),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 folder.apps.take(4).chunked(2).forEach { row ->
@@ -732,18 +739,18 @@ private fun LauncherFolderTile(
                                     bitmap = icon,
                                     contentDescription = app.label,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)),
+                                    modifier = Modifier.size(iconSize * 0.33f).clip(RoundedCornerShape(5.dp)),
                                 )
                             } else {
                                 Box(
-                                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.14f)),
+                                    modifier = Modifier.size(iconSize * 0.33f).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 9.sp)
                                 }
                             }
                         }
-                        if (row.size == 1) Spacer(Modifier.size(18.dp))
+                        if (row.size == 1) Spacer(Modifier.size(iconSize * 0.33f))
                     }
                 }
             }

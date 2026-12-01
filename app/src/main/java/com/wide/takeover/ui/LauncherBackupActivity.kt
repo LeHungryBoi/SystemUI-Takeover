@@ -153,12 +153,15 @@ class LauncherBackupActivity : ComponentActivity() {
             restored
         }.onSuccess { result ->
             setResult(Activity.RESULT_OK)
+            val restoredItemCount =
+                result.layout.pages.sumOf { page -> page.count { !it.isSpacer } } +
+                    result.layout.dockApps.size
             val message = if (result.missingApps.isEmpty()) {
-                getString(R.string.launcher_backup_restored, result.layout.pages.sumOf { it.size })
+                getString(R.string.launcher_backup_restored, restoredItemCount)
             } else {
                 getString(
                     R.string.launcher_backup_restored_with_missing,
-                    result.layout.pages.sumOf { it.size },
+                    restoredItemCount,
                     result.missingApps.size,
                 )
             }

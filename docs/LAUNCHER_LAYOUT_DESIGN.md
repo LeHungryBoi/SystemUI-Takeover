@@ -6,6 +6,7 @@ Keep this document concise. Update it when launcher behavior changes.
 - `TakeoverHomeActivity` owns the launcher workspace and its wallpaper surface.
 - The app-owned multi-page wallpaper stays behind all workspace content.
 - Workspace page count follows the wallpaper configuration; the saved home-page index selects the default page.
+- Launcher backups store placement, not wallpaper media or wallpaper effects; those remain owned by the wallpaper engine.
 
 ## Workspace layout
 - Pages render an ordered 3–8-column grid (six by default): app, folder, or reserved empty cell.

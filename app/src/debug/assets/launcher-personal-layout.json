@@ -328,112 +328,12 @@
         "id": "p1-r5-c4"
       },
       {
-        "type": "folder",
-        "id": "folder:ai",
-        "label": "AI",
-        "apps": [
-          {
-            "type": "app",
-            "label": "Gemini",
-            "packageName": "com.google.android.apps.bard",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "ChatGPT",
-            "packageName": "com.openai.chatgpt",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "Qwen",
-            "packageName": "",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "DeepSeek",
-            "packageName": "",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "Lumo: Privacy",
-            "packageName": "",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "Perplexity",
-            "packageName": "",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "Grok",
-            "packageName": "",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "Notebook",
-            "packageName": "",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "Copilot",
-            "packageName": "com.microsoft.copilot",
-            "aliases": []
-          }
-        ]
+        "type": "spacer",
+        "id": "p1-r5-c5"
       },
       {
-        "type": "folder",
-        "id": "folder:communication",
-        "label": "Communication",
-        "apps": [
-          {
-            "type": "app",
-            "label": "电话",
-            "packageName": "com.google.android.dialer",
-            "aliases": [
-              "Phone"
-            ]
-          },
-          {
-            "type": "app",
-            "label": "Proton Mail",
-            "packageName": "ch.protonmail.android",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "Outlook",
-            "packageName": "com.microsoft.office.outlook",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "Pixel Text",
-            "packageName": "com.google.android.apps.messaging",
-            "aliases": [
-              "Messages"
-            ]
-          },
-          {
-            "type": "app",
-            "label": "Proton Authenticator",
-            "packageName": "",
-            "aliases": []
-          },
-          {
-            "type": "app",
-            "label": "Proton Pass",
-            "packageName": "",
-            "aliases": []
-          }
-        ]
+        "type": "spacer",
+        "id": "p1-r5-c6"
       }
     ],
     [
@@ -617,29 +517,118 @@
       ]
     },
     {
-      "type": "app",
-      "label": "Proton Mail",
-      "packageName": "ch.protonmail.android",
-      "aliases": []
+      "type": "folder",
+      "id": "folder:communication",
+      "label": "Communication",
+      "apps": [
+        {
+          "type": "app",
+          "label": "Proton Mail",
+          "packageName": "ch.protonmail.android",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "Outlook",
+          "packageName": "com.microsoft.office.outlook",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "Pixel Text",
+          "packageName": "com.google.android.apps.messaging",
+          "aliases": [
+            "Messages"
+          ]
+        },
+        {
+          "type": "app",
+          "label": "Proton Authenticator",
+          "packageName": "",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "Proton Pass",
+          "packageName": "",
+          "aliases": []
+        }
+      ]
     },
     {
       "type": "app",
-      "label": "Outlook",
-      "packageName": "com.microsoft.office.outlook",
-      "aliases": []
-    },
-    {
-      "type": "app",
-      "label": "Firefox",
-      "packageName": "org.mozilla.firefox",
-      "aliases": []
-    },
-    {
-      "type": "app",
-      "label": "Camera",
       "packageName": "",
+      "activityName": "",
+      "label": "Camera",
       "aliases": [
         "相机"
+      ]
+    },
+    {
+      "type": "app",
+      "packageName": "org.mozilla.firefox",
+      "activityName": "",
+      "label": "Firefox"
+    },
+    {
+      "type": "folder",
+      "id": "folder:ai",
+      "label": "AI",
+      "apps": [
+        {
+          "type": "app",
+          "label": "Gemini",
+          "packageName": "com.google.android.apps.bard",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "ChatGPT",
+          "packageName": "com.openai.chatgpt",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "Qwen",
+          "packageName": "",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "DeepSeek",
+          "packageName": "",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "Lumo: Privacy",
+          "packageName": "",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "Perplexity",
+          "packageName": "",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "Grok",
+          "packageName": "",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "Notebook",
+          "packageName": "",
+          "aliases": []
+        },
+        {
+          "type": "app",
+          "label": "Copilot",
+          "packageName": "com.microsoft.copilot",
+          "aliases": []
+        }
       ]
     }
   ]

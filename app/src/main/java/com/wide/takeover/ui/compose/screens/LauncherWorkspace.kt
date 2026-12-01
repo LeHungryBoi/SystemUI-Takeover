@@ -588,7 +588,7 @@ private fun LauncherDockFolderTile(
                         if (icon != null) {
                             Image(
                                 bitmap = icon,
-                                contentDescription = app.label,
+                                contentDescription = app?.label,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(13.dp)

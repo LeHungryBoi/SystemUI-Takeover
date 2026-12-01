@@ -116,7 +116,6 @@ fun LauncherWorkspace(
     sceneProgress: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalEdgeXColors.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val edgeMaxPullPx = with(density) { configuration.screenWidthDp.dp.toPx() * 0.55f }
@@ -126,7 +125,6 @@ fun LauncherWorkspace(
     ).coerceIn(38.dp, 54.dp)
 
     val pageCount = state.workspacePages.size.coerceAtLeast(1)
-    val isOnHomePage = pagerState.currentPage == state.homePageIndex
     val scope = rememberCoroutineScope()
     val edgeController = remember(pageCount, edgeMaxPullPx) {
         com.wide.takeover.ui.LauncherEdgeRevealController(edgeMaxPullPx)

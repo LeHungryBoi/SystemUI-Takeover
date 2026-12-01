@@ -2,15 +2,14 @@ package com.wide.takeover.ui
 
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.pow
 
 /**
- * Launcher-side port of the old wallpaper edge overreach feel.
+ * Launcher-side port of the wallpaper edge-overreach gesture.
  *
- * The pager owns normal page movement. Only its unconsumed horizontal delta is
- * converted into a resisted edge pull. Reversing first pays that pull back before
- * the pager can move inward. A partial pull eases back slowly; a deliberate
- * reversal uses the faster recovery curve.
+ * Normal horizontal movement belongs to HorizontalPager. Only unconsumed edge
+ * movement pulls the wallpaper. An inward reversal first reduces that pull; when
+ * it passes the original pull distance, the residual is released quickly while
+ * the pager is allowed to begin its next-page motion.
  */
 internal class LauncherEdgeRevealController(
     private val maxPullPx: Float = 220f,
@@ -18,14 +17,21 @@ internal class LauncherEdgeRevealController(
     private var pullPx = 0f
     private var activeEdge = 0
     private var peakPullPx = 0f
-    private var reversed = false
+    private var fastSnapBack = false
+    private var fastSnapBackPending = false
     private var lastSampleNanos = 0L
     private var outwardVelocityNorm = 0f
 
     val fraction: Float
         get() = (pullPx / maxPullPx.coerceAtLeast(1f)).coerceIn(-1f, 1f)
 
-    fun shouldSnapBackFast(): Boolean = reversed
+    fun shouldSnapBackFast(): Boolean = fastSnapBack
+
+    fun consumeFastSnapBackRequest(): Boolean {
+        val pending = fastSnapBackPending
+        fastSnapBackPending = false
+        return pending
+    }
 
     fun onPostScroll(
         unconsumedX: Float,
@@ -39,6 +45,8 @@ internal class LauncherEdgeRevealController(
                 atLastPage && unconsumedX < 0f -> 1
                 else -> return null
             }
+            fastSnapBack = false
+            fastSnapBackPending = false
         }
 
         val outwardDelta = if (activeEdge < 0) unconsumedX else -unconsumedX
@@ -49,33 +57,45 @@ internal class LauncherEdgeRevealController(
             (pullPx - unconsumedX).coerceIn(0f, maxPullPx)
         }
 
-        if (abs(nextPull) > peakPullPx) {
-            peakPullPx = abs(nextPull)
-        } else if (abs(nextPull) + 1f < peakPullPx) {
-            reversed = true
-        }
+        peakPullPx = max(peakPullPx, abs(nextPull))
         pullPx = nextPull
         if (abs(pullPx) < RESET_EPSILON_PX) reset()
         return fraction
     }
 
     /**
-     * Consumes only the part of an inward swipe that returns the edge pull to zero.
-     * Any remaining delta is left for HorizontalPager to consume.
+     * Returns the delta consumed from an inward swipe. If the finger crosses the
+     * pull origin, the remaining delta is returned to HorizontalPager while the
+     * current wallpaper pull is retained for a fast overlapping release.
      */
     fun consumeReturnDelta(deltaX: Float): Float {
         if (activeEdge < 0 && pullPx < 0f && deltaX < 0f) {
-            val consumed = -minOf(-pullPx, -deltaX)
+            val availableToReturn = -pullPx
+            val requestedReturn = -deltaX
+            if (requestedReturn > availableToReturn + RESET_EPSILON_PX) {
+                activeEdge = 0
+                fastSnapBack = true
+                fastSnapBackPending = true
+                return -availableToReturn
+            }
+            val consumed = -minOf(availableToReturn, requestedReturn)
             pullPx -= consumed
-            reversed = true
             outwardVelocityNorm *= 0.45f
             if (pullPx >= -RESET_EPSILON_PX) reset()
             return consumed
         }
+
         if (activeEdge > 0 && pullPx > 0f && deltaX > 0f) {
-            val consumed = minOf(pullPx, deltaX)
+            val availableToReturn = pullPx
+            val requestedReturn = deltaX
+            if (requestedReturn > availableToReturn + RESET_EPSILON_PX) {
+                activeEdge = 0
+                fastSnapBack = true
+                fastSnapBackPending = true
+                return availableToReturn
+            }
+            val consumed = minOf(availableToReturn, requestedReturn)
             pullPx -= consumed
-            reversed = true
             outwardVelocityNorm *= 0.45f
             if (pullPx <= RESET_EPSILON_PX) reset()
             return consumed
@@ -87,7 +107,8 @@ internal class LauncherEdgeRevealController(
         pullPx = 0f
         activeEdge = 0
         peakPullPx = 0f
-        reversed = false
+        fastSnapBack = false
+        fastSnapBackPending = false
         lastSampleNanos = 0L
         outwardVelocityNorm = 0f
     }
@@ -98,8 +119,8 @@ internal class LauncherEdgeRevealController(
         if (previous == 0L || eventTimeNanos <= previous) return
 
         val dtSeconds = ((eventTimeNanos - previous) / 1_000_000_000f).coerceAtLeast(0.001f)
-        val instantNorm = (abs(outwardDelta) / dtSeconds / (maxPullPx / DRAG_DISTANCE_SCREEN_FRACTION * VELOCITY_REFERENCE_SCREEN_PER_SEC))
-            .coerceIn(0f, 1f)
+        val referencePxPerSecond = (maxPullPx / DRAG_DISTANCE_SCREEN_FRACTION) * VELOCITY_REFERENCE_SCREEN_PER_SEC
+        val instantNorm = (abs(outwardDelta) / dtSeconds / referencePxPerSecond).coerceIn(0f, 1f)
         if (outwardDelta > 0f) {
             outwardVelocityNorm = max(instantNorm, outwardVelocityNorm * 0.92f)
         } else if (outwardDelta < 0f) {

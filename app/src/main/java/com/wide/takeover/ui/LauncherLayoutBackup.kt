@@ -35,7 +35,7 @@ object LauncherLayoutBackup {
     const val SCHEMA_VERSION = 1
     const val DEFAULT_COLUMNS = 6
     const val MIN_COLUMNS = 3
-    const val MAX_COLUMNS = 8
+    const val MAX_COLUMNS = 6
     private const val PREF_KEY = "launcher_layout_backup_json"
 
     fun encode(layout: LauncherLayoutSnapshot): String = JSONObject().apply {

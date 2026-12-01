@@ -38,13 +38,10 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -75,7 +71,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -409,148 +404,6 @@ fun LauncherWorkspace(
             onDismiss = { appDrawerOpen = false; onUpdateSearchQuery("") },
         )
     }
-    }
-}
-
-@Composable
-private fun LauncherTopBar(
-    searchQuery: String,
-    currentPage: Int,
-    pageCount: Int,
-    isHomePage: Boolean,
-    onSearchChange: (String) -> Unit,
-    onPinHomePage: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    val colors = LocalEdgeXColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 600.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = LauncherPillBg,
-            border = BorderStroke(1.dp, LauncherPillBorder),
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                Icon(
-                    painter = painterResource(EdgeXIcons.Search),
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.hint_search_apps),
-                            color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        cursorBrush = SolidColor(colors.accent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("launcher_search_input"),
-                    )
-                }
-                if (searchQuery.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable { onSearchChange("") }
-                            .testTag("launcher_search_clear"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(EdgeXIcons.Abort),
-                            contentDescription = stringResource(R.string.compose_back),
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        Surface(
-            onClick = onPinHomePage,
-            shape = CircleShape,
-            color = if (isHomePage) colors.accent.copy(alpha = 0.28f) else LauncherPillBg,
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (isHomePage) colors.accent else LauncherPillBorder,
-            ),
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag("launcher_pin_home_button"),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                Icon(
-                    painter = painterResource(EdgeXIcons.Home),
-                    contentDescription = null,
-                    tint = if (isHomePage) colors.accent else Color.White.copy(alpha = 0.86f),
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = if (isHomePage) {
-                        "${currentPage + 1}/$pageCount · ${stringResource(R.string.launcher_home_badge)}"
-                    } else {
-                        "${currentPage + 1}/$pageCount · ${stringResource(R.string.launcher_set_home_page)}"
-                    },
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
-        }
-
-        Surface(
-            onClick = onOpenSettings,
-            shape = CircleShape,
-            color = LauncherPillBg,
-            border = BorderStroke(1.dp, LauncherPillBorder),
-            modifier = Modifier
-                .size(48.dp)
-                .minimumInteractiveComponentSize()
-                .testTag("launcher_settings_button"),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(EdgeXIcons.Settings),
-                    contentDescription = stringResource(R.string.launcher_open_settings),
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
     }
 }
 

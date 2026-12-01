@@ -22,7 +22,7 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 - **Visibility (`ActionVisibilityPolicy`)**: Visible in all picker scopes (`GESTURE`, `KEY`, `PIE_SLOT`, `CUSTOM_PANEL_SLOT`, `SIDE_BAR_SLOT`, `MULTI_ACTION_EDITOR`, condition branches, and sub-gestures).
 - **Lockscreen Policy (`LockscreenActionPolicy`)**: `requiresUnlock("dummy_takeover") == true` (queued until unlock when keyguard is locked).
 - **Execution**:
-  - Hook process (`GestureActionDispatcher`): launches `ComponentName(BuildConfig.APPLICATION_ID, "com.wide.takeover.ui.DummyTakeoverActivity")` with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_SINGLE_TOP | FLAG_ACTIVITY_CLEAR_TOP`.
+  - Hook process (`GestureActionDispatcher`): launches `DummyTakeoverActivity` with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_SINGLE_TOP | FLAG_ACTIVITY_CLEAR_TOP`; this compatibility entry point forwards to `TakeoverHomeActivity` in Launcher mode.
   - App process (`AppActionExecutor`): launches `DummyTakeoverActivity` directly with `500L` ms step settle duration for multi-action previews.
 
 ## Unified Launcher & Recents (`custom_recents` / `TakeoverHomeActivity`)
@@ -51,7 +51,7 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
     - `clearAllTasks(): Int`
     - `getDiagnosticsReport(): String`: returns the bounded in-memory `system_server` Recent backend log (including `CaptureHook` telemetry) to the verified app caller.
   - App process (`TakeoverHomeViewModel` / `CustomRecentsViewModel`): merges app and backend diagnostics into a SAF-exported text report (`Takeover-Recent-Diagnostics-*.txt`).
-  - App process (`AppActionExecutor`): dispatches `HookConfigSnapshot.ACTION_EXECUTE_ACTION` (`"custom_recents"`) to `system_server` (with direct `CustomRecentsActivity` launch fallback) and `500L` ms step settle duration.
+  - App process (`AppActionExecutor`): dispatches `HookConfigSnapshot.ACTION_EXECUTE_ACTION` (`"custom_recents"`) to `system_server` (with `CustomRecentsActivity` compatibility forwarding to the same `TakeoverHomeActivity` Recents mode) and `500L` ms step settle duration.
 
 ### Android 17 (API 37) `TaskSnapshot` Compatibility & Invariants
 

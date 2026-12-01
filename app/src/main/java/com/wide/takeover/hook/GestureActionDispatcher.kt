@@ -37,6 +37,7 @@ import com.wide.takeover.overlay.PanelOverlayManager
 import com.wide.takeover.overlay.PieManager
 import com.wide.takeover.overlay.PieView
 import com.wide.takeover.overlay.QuickSettingsPanelManager
+import com.wide.takeover.overlay.NotificationShadeManager
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 
@@ -211,6 +212,9 @@ internal class GestureActionDispatcher(
             action == "recent" || action == "recents" -> {
                 GlobalActionHelper.performGlobalAction(context, GlobalActionHelper.GLOBAL_ACTION_RECENTS)
             }
+            action == AppConfig.TAKEOVER_SHADE_ACTION -> NotificationShadeManager.show(context, NotificationShadeManager.Mode.COMBINED)
+            action == AppConfig.TAKEOVER_NOTIFICATIONS_ACTION -> NotificationShadeManager.show(context, NotificationShadeManager.Mode.NOTIFICATIONS)
+            action == AppConfig.TAKEOVER_QUICK_SETTINGS_ACTION -> NotificationShadeManager.show(context, NotificationShadeManager.Mode.QUICK_SETTINGS)
             action == "notifications" || action == "expand_notifications" -> {
                 GlobalActionHelper.performGlobalAction(context, GlobalActionHelper.GLOBAL_ACTION_NOTIFICATIONS)
             }
@@ -576,6 +580,8 @@ internal class GestureActionDispatcher(
         action == AppConfig.PARTIAL_SCREENSHOT_ACTION -> R.drawable.ic_partial_screenshot
         action == "lock_screen"              -> R.drawable.ic_power
         action == "expand_notifications"     -> R.drawable.ic_notifications
+        action == AppConfig.TAKEOVER_SHADE_ACTION || action == AppConfig.TAKEOVER_NOTIFICATIONS_ACTION -> R.drawable.ic_notifications
+        action == AppConfig.TAKEOVER_QUICK_SETTINGS_ACTION -> R.drawable.ic_quick_settings
         action == AppConfig.NATIVE_QUICK_SETTINGS_ACTION -> R.drawable.ic_quick_settings
         action == "kill_app"                 -> R.drawable.ic_kill_app
         action == "prev_app"                 -> R.drawable.ic_prev_app

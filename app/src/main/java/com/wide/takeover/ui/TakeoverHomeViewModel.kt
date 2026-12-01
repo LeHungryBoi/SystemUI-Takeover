@@ -37,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class TakeoverHomeUiState(
     val dockApps: List<LaunchableAppEntry> = emptyList(),
-    val workspacePages: List<List<LaunchableAppEntry>> = listOf(emptyList(), emptyList()),
+    val workspacePages: List<List<LauncherWorkspaceItem>> = listOf(emptyList(), emptyList()),
     val allApps: List<LaunchableAppEntry> = emptyList(),
     val homePageIndex: Int = AppConfig.LAUNCHER_HOME_PAGE_DEFAULT,
     val searchQuery: String = "",
@@ -130,6 +130,7 @@ class TakeoverHomeViewModel : ViewModel() {
         )
         _uiState.update { it.copy(homePageIndex = safeIndex) }
         context.putConfig(AppConfig.LAUNCHER_HOME_PAGE_INDEX, safeIndex.toString())
+        persistWorkspace(context)
     }
 
     fun pinApp(context: Context, entry: LaunchableAppEntry, pageIndex: Int) {
@@ -137,14 +138,49 @@ class TakeoverHomeViewModel : ViewModel() {
         val assignments = readPinnedApps(context).toMutableMap()
         assignments[entry.packageName] = safePage
         writePinnedApps(context, assignments)
-        applyLauncherLayout(context, _uiState.value.workspacePages.size)
+        val current = _uiState.value
+        val nextPages = current.workspacePages.mapIndexed { index, items ->
+            val withoutApp = items.mapNotNull { item ->
+                when {
+                    item.app?.packageName == entry.packageName -> null
+                    item.folder != null -> {
+                        val children = item.folder.apps.filterNot { it.packageName == entry.packageName }
+                        if (children.isEmpty()) null else item.copy(folder = item.folder.copy(apps = children))
+                    }
+                    else -> item
+                }
+            }
+            if (index == safePage) withoutApp + LauncherWorkspaceItem(
+                id = "app:${entry.packageName}",
+                app = entry,
+            ) else withoutApp
+        }
+        _uiState.update { it.copy(workspacePages = nextPages, dockApps = it.dockApps.filterNot { app -> app.packageName == entry.packageName }) }
+        persistWorkspace(context)
     }
 
     fun unpinApp(context: Context, packageName: String) {
         val assignments = readPinnedApps(context).toMutableMap()
         assignments.remove(packageName)
         writePinnedApps(context, assignments)
-        applyLauncherLayout(context, _uiState.value.workspacePages.size)
+        _uiState.update { current ->
+            current.copy(
+                workspacePages = current.workspacePages.map { page ->
+                    page.mapNotNull { item ->
+                        when {
+                            item.app?.packageName == packageName -> null
+                            item.folder != null -> {
+                                val children = item.folder.apps.filterNot { it.packageName == packageName }
+                                if (children.isEmpty()) null else item.copy(folder = item.folder.copy(apps = children))
+                            }
+                            else -> item
+                        }
+                    }
+                },
+                dockApps = current.dockApps.filterNot { it.packageName == packageName },
+            )
+        }
+        appContext?.let(::persistWorkspace)
     }
 
     fun clearIconBounds() {
@@ -174,22 +210,79 @@ class TakeoverHomeViewModel : ViewModel() {
 
     private fun applyLauncherLayout(context: Context, pageCount: Int) {
         val current = _uiState.value
-        val plan = LauncherPageAllocator.allocate(
-            allApps = current.allApps,
-            requestedHomePageIndex = current.homePageIndex,
-            pageCount = pageCount,
-            pinnedAppPages = readPinnedApps(context),
+        val stored = LauncherLayoutBackup.readRaw(context)
+        val layout = if (!stored.isNullOrBlank()) {
+            runCatching {
+                LauncherLayoutBackup.decode(
+                    raw = stored,
+                    installedApps = current.allApps,
+                    targetPageCount = pageCount,
+                ).layout
+            }.getOrNull()
+        } else {
+            null
+        }
+        val resolved = layout ?: run {
+            val plan = LauncherPageAllocator.allocate(
+                allApps = current.allApps,
+                requestedHomePageIndex = current.homePageIndex,
+                pageCount = pageCount,
+                pinnedAppPages = readPinnedApps(context),
+            )
+            LauncherLayoutSnapshot(
+                pageCount = plan.pages.size,
+                homePageIndex = plan.homePageIndex,
+                pages = plan.pages.map { page ->
+                    page.map { app -> LauncherWorkspaceItem(id = "app:${app.packageName}", app = app) }
+                },
+            )
+        }
+        _uiState.update {
+            it.copy(
+                dockApps = resolved.dockApps,
+                workspacePages = resolved.pages,
+                homePageIndex = resolved.homePageIndex,
+            )
+        }
+        if (current.homePageIndex != resolved.homePageIndex) {
+            context.putConfig(AppConfig.LAUNCHER_HOME_PAGE_INDEX, resolved.homePageIndex.toString())
+        }
+        if (stored.isNullOrBlank()) persistWorkspace(context)
+    }
+
+    fun exportLauncherLayoutBackup(): String =
+        LauncherLayoutBackup.encode(currentWorkspaceSnapshot())
+
+    fun restoreLauncherLayoutBackup(context: Context, raw: String): LauncherLayoutRestoreResult {
+        val result = LauncherLayoutBackup.decode(
+            raw = raw,
+            installedApps = _uiState.value.allApps,
+            targetPageCount = _uiState.value.workspacePages.size.coerceIn(1, 7),
         )
         _uiState.update {
             it.copy(
-                dockApps = emptyList(),
-                workspacePages = plan.pages,
-                homePageIndex = plan.homePageIndex,
+                workspacePages = result.layout.pages,
+                dockApps = result.layout.dockApps,
+                homePageIndex = result.layout.homePageIndex,
             )
         }
-        if (current.homePageIndex != plan.homePageIndex) {
-            context.putConfig(AppConfig.LAUNCHER_HOME_PAGE_INDEX, plan.homePageIndex.toString())
-        }
+        context.putConfig(AppConfig.LAUNCHER_HOME_PAGE_INDEX, result.layout.homePageIndex.toString())
+        persistWorkspace(context)
+        return result
+    }
+
+    private fun currentWorkspaceSnapshot(): LauncherLayoutSnapshot {
+        val state = _uiState.value
+        return LauncherLayoutSnapshot(
+            pageCount = state.workspacePages.size.coerceIn(1, 7),
+            homePageIndex = state.homePageIndex.coerceIn(0, (state.workspacePages.size - 1).coerceAtLeast(0)),
+            pages = state.workspacePages,
+            dockApps = state.dockApps,
+        )
+    }
+
+    private fun persistWorkspace(context: Context) {
+        LauncherLayoutBackup.save(context, currentWorkspaceSnapshot())
     }
 
     fun updateSearchQuery(query: String) {

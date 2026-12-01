@@ -211,7 +211,7 @@ private class ShadeWindow(
             val key = b.getString("key").orEmpty()
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                background = rounded(Color.BLACK, 22f)
+                background = rounded(Color.BLACK, 22)
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 isClickable = true
                 setOnClickListener { notificationBridge?.openNotification(key); dismiss() }
@@ -253,7 +253,7 @@ private class ShadeWindow(
 
     private fun buildQuickSettings() {
         qsPanel.orientation = LinearLayout.VERTICAL
-        qsPanel.background = rounded(Color.rgb(12, 12, 9), 28f)
+        qsPanel.background = rounded(Color.rgb(12, 12, 9), 28)
         qsPanel.clipToOutline = true
         qsPanel.setPadding(dp(12), if (expanded) statusTop + dp(6) else dp(6), dp(12), navBottom + dp(8))
         handle.text = "⌃"
@@ -315,7 +315,7 @@ private class ShadeWindow(
             rowTiles.forEach { tile ->
                 val cell = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(2), dp(5), dp(2), dp(5)) }
                 val circle = FrameLayout(context).apply {
-                    background = rounded(Color.rgb(28, 28, 20), 50f)
+                    background = rounded(Color.rgb(28, 28, 20), 50)
                     layoutParams = LinearLayout.LayoutParams(dp(54), dp(54))
                     setOnClickListener { tile.click() }
                 }
@@ -342,7 +342,7 @@ private class ShadeWindow(
     private fun renderTileStates(s: QuickSettingsState) {
         tiles.forEach { t -> tileViews[t.key]?.let { (bg, icon) ->
             val on = t.active(s)
-            bg.background = rounded(if (on) Color.rgb(211, 163, 163) else Color.rgb(28, 28, 20), 50f)
+            bg.background = rounded(if (on) Color.rgb(211, 163, 163) else Color.rgb(28, 28, 20), 50)
             icon.setColorFilter(if (on) Color.rgb(38, 24, 24) else Color.WHITE)
         } }
     }
@@ -363,7 +363,7 @@ private class ShadeWindow(
     }
     private fun button(text: String, action: () -> Unit) = TextView(context).apply {
         this.text = text; setTextColor(Color.WHITE); textSize = 14f; gravity = Gravity.CENTER
-        background = rounded(Color.BLACK, 24f); setPadding(dp(16), dp(14), dp(16), dp(14))
+        background = rounded(Color.BLACK, 24); setPadding(dp(16), dp(14), dp(16), dp(14))
         setOnClickListener { action() }
     }
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {

@@ -350,6 +350,7 @@ fun LauncherWorkspace(
                                     item.isSpacer -> Spacer(
                                         modifier = Modifier.fillMaxWidth().height(workspaceIconSize + 28.dp),
                                     )
+                                    else -> Unit
                                 }
                             }
                         }

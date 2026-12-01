@@ -50,6 +50,88 @@ Status: research baseline for the takeover implementation. Keep this file versio
 | Window animation scales | `Settings.Global` keys | Values readable; writes are privileged/restricted | This is an advanced/debug tile, not a normal user-facing QS control. |
 | Bypass charging | No cross-OEM Android API | Not supported as a portable tile | Explicitly excluded. OEM/kernel-specific. |
 
+
+## Third-party Quick Settings tiles: discovery and runtime hosting
+
+There are two separate layers. Do not treat them as one global service.
+
+### 1. Discovery registry: PackageManager
+
+An app advertises a third-party tile by declaring an exported TileService with an intent filter for TileService.ACTION_QS_TILE and android:permission="android.permission.BIND_QUICK_SETTINGS_TILE". PackageManager indexes that service declaration. AOSP SystemUI's TileQueryHelper.addPackageTiles() discovers candidates using the same PackageManager query:
+
+\`\`\`kotlin
+val matches = packageManager.queryIntentServicesAsUser(
+    Intent(TileService.ACTION_QS_TILE),
+    0,
+    currentUserId,
+)
+
+val candidates = matches.mapNotNull { resolveInfo ->
+    val service = resolveInfo.serviceInfo ?: return@mapNotNull null
+    if (service.permission != Manifest.permission.BIND_QUICK_SETTINGS_TILE) {
+        return@mapNotNull null
+    }
+    val component = ComponentName(service.packageName, service.name)
+    // service.loadLabel(packageManager), service.loadIcon(packageManager), component
+}
+\`\`\`
+
+- This returns services that declare the QS action for the requested Android user. It is the correct place to discover available candidates; no manifest scraping or separate third-party app database is needed.
+- Use the active/current user ID, not UserHandle.myUserId() by assumption. SystemUI's implementation uses UserTracker.getUserId(). system_server itself runs as the system user, which is not necessarily the foreground user. Query and bind for the same user.
+- Filter on the service's required BIND_QUICK_SETTINGS_TILE permission, and handle disabled, missing, unavailable, or icon-less components. AOSP's customizer also excludes components already in its stock-tile list.
+- TileQueryHelper can display an unselected candidate using the manifest label and icon. It does not need to bind every discovered app merely to populate the add-tile picker.
+
+### 2. Which tiles the user actually added
+
+The available-service query is not the same as the user's selected tile list. AOSP tracks the ordered current tile specs per user through TileSpecRepository; the persisted setting is Settings.Secure.SYSUI_QS_TILES (sysui_qs_tiles). A third-party tile spec has the form custom(package/class).
+
+For a replacement panel that should show the user's existing tiles, read the current user's selected specs and resolve each custom(...) component. Do not call onTileAdded() for every PackageManager result: that lifecycle callback means the user actually added the tile. Treat changes to sysui_qs_tiles as system-owned state; do not blindly write the setting as a shortcut because SystemUI's repositories can reconcile and overwrite it.
+
+### 3. Runtime host: SystemUI's TileServices
+
+The actual AOSP host is not PackageManager and is not a getSystemService() service:
+
+- CustomTile is SystemUI's QSTileImpl implementation for an app-provided tile.
+- TileServices is an @SysUISingleton in the com.android.systemui process. It implements the hidden IQSService Binder interface, tracks CustomTile, TileServiceManager, component and per-tile token mappings, and validates the calling package UID.
+- TileServiceManager and TileLifecycleManager manage each app service's binding and lifecycle.
+- When binding, SystemUI puts the IQSService Binder and a per-tile Binder token into the service Intent as TileService.EXTRA_SERVICE and TileService.EXTRA_TOKEN, then uses bindServiceAsUser().
+- The app-side TileService uses that Binder/token pair to obtain its Tile, report state changes (updateTile()), and receive lifecycle events such as onTileAdded, onStartListening, onClick, onStopListening, and onTileRemoved.
+
+TileServices is therefore the central runtime host for currently-added tiles, but it is an in-process SystemUI object. It is not registered as a named Binder service in ServiceManager, and system_server cannot obtain that Java singleton simply by asking PackageManager or calling getSystemService().
+
+### 4. Permission and what this project can do
+
+AOSP declares android.permission.BIND_QUICK_SETTINGS_TILE with protectionLevel="signature". This is a service-binding permission, not a runtime permission prompt. The tile provider declares it on its service; the trusted system host is allowed to bind. The android/system_server process has the platform system identity, so the Takeover hook can use its system_server context to perform the same discovery and, subject to the target ROM's checks, bind to provider services. Do not move this binding into the ordinary com.wide.takeover app process and expect it to inherit the system permission.
+
+When code is entered through a Binder callback, clear the incoming Binder identity around PackageManager/bind operations if the call must run as the system host, and always restore it in finally. Do not assume LSPosed injection alone changes the calling UID.
+
+Discovery alone only provides component metadata. To make a third-party tile interactive outside SystemUI, the host must also implement the hidden IQSService side of the protocol: issue unique per-tile tokens, pass the host Binder/token extras, receive and validate callbacks, provide/update the Tile parcelable, dispatch click/listening/lifecycle events, and handle user changes, service death, package removal, dialogs/unlock/activity requests and bind/unbind policy. This is substantially more than calling an app's exported service with a plain Intent.
+
+### 5. Takeover-specific finding and implementation direction
+
+Current repository code does not implement third-party tiles:
+
+- QuickSettingsController is a fixed controller for built-in Wi-Fi, Bluetooth, airplane mode, hotspot, DND, flashlight, rotation, brightness, volume and media controls.
+- QuickSettingsPanelManager renders those fixed controls. There is no TileService.ACTION_QS_TILE discovery, IQSService host, custom-tile token map, or third-party service lifecycle in the current QS implementation.
+- The gesture hook and this overlay/controller currently execute from the existing system_server hook path, so the right place for PackageManager discovery is the privileged backend, not Compose/UI code.
+
+There are two viable ways to reuse third-party behavior:
+
+1. **Reuse the real SystemUI tile engine (best compatibility with already-added tiles):** add a versioned LSPosed hook for the com.android.systemui process, capture/bridge the active QSHost/CustomTile state and click operations, and expose a narrow Binder bridge to Takeover's overlay. This reuses SystemUI's existing TileServices and lifecycle instead of creating a second host. It is coupled to AOSP/OEM SystemUI internals and requires a new SystemUI process hook; the current MainHook only handles the android package.
+2. **Host TileServices independently in system_server (more standalone, much more work):** use PackageManager for discovery and the selected-spec setting for the user's list, then implement a version-isolated IQSService Binder host plus per-tile binding/lifecycle manager. This allows Takeover to own the tile backend, but reimplements a large part of SystemUI's protocol and lifecycle.
+
+Do not start by merely listing queryIntentServicesAsUser() results and treating each result as a live tile. First decide whether the replacement panel will reuse the native SystemUI tile engine or own a separate TileService host. For the current product goal—keeping third-party tiles users have already added working in the replacement Quick Settings—reusing the live SystemUI CustomTile backend is the better first investigation. Validate the exact class/constructor/method signatures against the device's Android 17/OEM SystemUI before coding.
+
+### AOSP implementation references
+
+- [Quick Settings Tiles architecture (Android 16 QPR2)](https://android.googlesource.com/platform/frameworks/base/+/android16-qpr2-release/packages/SystemUI/docs/qs-tiles.md)
+- [TileQueryHelper: PackageManager discovery](https://android.googlesource.com/platform/frameworks/base/+/master/packages/SystemUI/src/com/android/systemui/qs/customize/TileQueryHelper.java)
+- [TileServices: SystemUI Binder host](https://android.googlesource.com/platform/frameworks/base/+/b18dd359a5f4/packages/SystemUI/src/com/android/systemui/qs/external/TileServices.java)
+- [TileLifecycleManager: service binding and lifecycle](https://android.googlesource.com/platform/frameworks/base/+/master/packages/SystemUI/src/com/android/systemui/qs/external/TileLifecycleManager.java)
+- [TileService public framework implementation (Android 16 QPR2)](https://android.googlesource.com/platform/frameworks/base/+/android16-qpr2-release/core/java/android/service/quicksettings/TileService.java)
+- [BIND_QUICK_SETTINGS_TILE permission declaration](https://android.googlesource.com/platform/frameworks/base/+/c1a90f3a96af/core/res/AndroidManifest.xml)
+
+
 ## Permission model: do not overgeneralize
 
 - LSPosed gives this module code execution inside hooked processes; it does **not** automatically make every call execute with the permissions of that process. The calling UID, Binder identity, service-side permission checks, and the context/service used still matter.

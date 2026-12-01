@@ -66,6 +66,12 @@
             android:theme="@style/Theme.EdgeX" />
 
         <activity
+            android:name=".ui.LauncherBackupActivity"
+            android:exported="false"
+            android:label="@string/launcher_backup_title"
+            android:theme="@style/Theme.EdgeX" />
+
+        <activity
             android:name=".ui.TakeoverHomeActivity"
             android:clearTaskOnLaunch="true"
             android:excludeFromRecents="true"

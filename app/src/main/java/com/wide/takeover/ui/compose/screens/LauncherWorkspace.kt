@@ -358,6 +358,10 @@ fun LauncherWorkspace(
         }
 
         LauncherBottomDock(
+            dockApps = state.dockApps,
+            appIcons = state.appIcons,
+            onLaunchDockApp = { entry -> onLaunchApp(entry, null) },
+            onReportIconBounds = onReportIconBounds,
             onOpenAppDrawer = { appDrawerOpen = !appDrawerOpen },
             onOpenWallpaperSettings = onOpenWallpaperSettings,
             onOpenRecents = onOpenRecents,
@@ -605,6 +609,10 @@ private fun PageIndicatorRow(
 
 @Composable
 private fun LauncherBottomDock(
+    dockApps: List<LaunchableAppEntry>,
+    appIcons: Map<String, ImageBitmap?>,
+    onLaunchDockApp: (LaunchableAppEntry) -> Unit,
+    onReportIconBounds: (String, Rect) -> Unit,
     onOpenAppDrawer: () -> Unit,
     onOpenWallpaperSettings: () -> Unit,
     onOpenRecents: () -> Unit,
@@ -623,9 +631,21 @@ private fun LauncherBottomDock(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             ) {
+                dockApps.take(5).forEach { entry ->
+                    LauncherAppTile(
+                        entry = entry,
+                        icon = appIcons[entry.packageName],
+                        showLabel = false,
+                        reportBounds = true,
+                        onReportBounds = onReportIconBounds,
+                        onClick = { onLaunchDockApp(entry) },
+                        modifier = Modifier.width(36.dp),
+                        iconSize = 34.dp,
+                    )
+                }
                 LauncherDockAction(
                     label = stringResource(R.string.launcher_drawer_title),
                     icon = EdgeXIcons.Apps,
@@ -661,26 +681,15 @@ private fun LauncherDockAction(
         shape = CircleShape,
         color = Color.Transparent,
         modifier = Modifier
-            .heightIn(min = 48.dp)
+            .size(36.dp)
             .testTag(testTag),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = label,
                 tint = Color.White,
                 modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = label,
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
             )
         }
     }

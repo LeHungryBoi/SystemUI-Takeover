@@ -35,6 +35,14 @@ class TakeoverHomeActivity : ComponentActivity() {
     private val signalSeq = mutableLongStateOf(0L)
     private var pendingDiagnosticsReport: String? = null
 
+    private val launcherBackupScreen =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                viewModel.reloadLauncherLayout(this)
+            }
+        }
+
+
     private val createDiagnosticsDocument =
         registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
             val report = pendingDiagnosticsReport
@@ -112,6 +120,11 @@ class TakeoverHomeActivity : ComponentActivity() {
                             Intent(this@TakeoverHomeActivity, MainActivity::class.java).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                             },
+                        )
+                    },
+                    onOpenLayoutBackup = {
+                        launcherBackupScreen.launch(
+                            Intent(this@TakeoverHomeActivity, LauncherBackupActivity::class.java),
                         )
                     },
                     onOpenWallpaperSettings = {

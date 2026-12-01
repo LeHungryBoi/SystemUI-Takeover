@@ -38,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap
 data class TakeoverHomeUiState(
     val dockApps: List<LaunchableAppEntry> = emptyList(),
     val workspacePages: List<List<LauncherWorkspaceItem>> = listOf(emptyList(), emptyList()),
+    val workspaceColumns: Int = LauncherLayoutBackup.DEFAULT_COLUMNS,
     val allApps: List<LaunchableAppEntry> = emptyList(),
     val homePageIndex: Int = AppConfig.LAUNCHER_HOME_PAGE_DEFAULT,
     val searchQuery: String = "",
@@ -241,6 +242,7 @@ class TakeoverHomeViewModel : ViewModel() {
             it.copy(
                 dockApps = resolved.dockApps,
                 workspacePages = resolved.pages,
+                workspaceColumns = resolved.columns,
                 homePageIndex = resolved.homePageIndex,
             )
         }
@@ -268,6 +270,7 @@ class TakeoverHomeViewModel : ViewModel() {
         _uiState.update {
             it.copy(
                 workspacePages = result.layout.pages,
+                workspaceColumns = result.layout.columns,
                 dockApps = result.layout.dockApps,
                 homePageIndex = result.layout.homePageIndex,
             )
@@ -283,6 +286,7 @@ class TakeoverHomeViewModel : ViewModel() {
             pageCount = state.workspacePages.size.coerceIn(1, 7),
             homePageIndex = state.homePageIndex.coerceIn(0, (state.workspacePages.size - 1).coerceAtLeast(0)),
             pages = state.workspacePages,
+            columns = state.workspaceColumns,
             dockApps = state.dockApps,
         )
     }

@@ -22,7 +22,7 @@ data class LauncherLayoutSnapshot(
     val pageCount: Int,
     val homePageIndex: Int,
     val pages: List<List<LauncherWorkspaceItem>>,
-    val columns: Int = DEFAULT_COLUMNS,
+    val columns: Int = 6,
     val dockApps: List<LaunchableAppEntry> = emptyList(),
 )
 

@@ -8,7 +8,7 @@ Keep this document concise. Update it when launcher behavior changes.
 - Workspace page count follows the wallpaper configuration; the saved home-page index selects the default page.
 
 ## Workspace layout
-- Four-column pages render ordered items: app, folder, or reserved empty cell.
+- Pages render an ordered 3–8-column grid (six by default): app, folder, or reserved empty cell.
 - Folders contain ordered app entries and open as an overlay.
 - Dock entries are independent of page entries.
 - App identity is the package name; label matching is a fallback for imported layouts.

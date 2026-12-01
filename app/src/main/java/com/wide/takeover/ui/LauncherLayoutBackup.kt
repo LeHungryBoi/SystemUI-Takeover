@@ -15,6 +15,7 @@ data class LauncherWorkspaceItem(
     val id: String,
     val app: LaunchableAppEntry? = null,
     val folder: LauncherFolderEntry? = null,
+    val isSpacer: Boolean = false,
 )
 
 data class LauncherLayoutSnapshot(
@@ -73,6 +74,10 @@ object LauncherLayoutBackup {
 
         fun parseItem(value: JSONObject): LauncherWorkspaceItem? =
             when (value.optString("type", "app")) {
+                "spacer" -> LauncherWorkspaceItem(
+                    id = value.optString("id").ifBlank { "spacer" },
+                    isSpacer = true,
+                )
                 "folder" -> {
                     val children = value.optJSONArray("apps") ?: JSONArray()
                     val apps = (0 until children.length()).mapNotNull { index ->
@@ -129,6 +134,9 @@ object LauncherLayoutBackup {
             .getString(PREF_KEY, null)
 
     private fun encodeItem(item: LauncherWorkspaceItem): JSONObject {
+        if (item.isSpacer) {
+            return JSONObject().put("type", "spacer").put("id", item.id)
+        }
         val folder = item.folder
         if (folder != null) {
             return JSONObject().apply {

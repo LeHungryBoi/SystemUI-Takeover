@@ -143,7 +143,11 @@ fun LauncherWorkspace(
 
     val recentsVisible = sceneProgress > 0.02f
     LaunchedEffect(recentsVisible) {
-        if (recentsVisible) appDrawerOpen = false
+        if (recentsVisible) {
+            appDrawerOpen = false
+            openedFolder = null
+            onUpdateSearchQuery("")
+        }
     }
 
     LaunchedEffect(pagerState.currentPage, appDrawerOpen, state.searchQuery.isNotBlank()) {
@@ -382,11 +386,13 @@ fun LauncherWorkspace(
             currentPage = pagerState.currentPage,
             onLaunchApp = { entry, rect ->
                 appDrawerOpen = false
+                onUpdateSearchQuery("")
                 onLaunchApp(entry, rect)
             },
             onPinApp = { entry, targetPage ->
                 onPinApp(entry, targetPage)
                 appDrawerOpen = false
+                onUpdateSearchQuery("")
             },
             onSearchChange = onUpdateSearchQuery,
             onOpenSettings = {

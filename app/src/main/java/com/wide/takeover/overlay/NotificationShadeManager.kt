@@ -77,6 +77,7 @@ private class ShadeWindow(
     private var dragging = false
     private var attached = false
     private var notificationBridge: IShadeNotificationBridge? = null
+    private var lastNotificationSignature: String? = null
     private var bound = false
     private var state: QuickSettingsState? = null
     private var brightness: SeekBar? = null
@@ -181,7 +182,12 @@ private class ShadeWindow(
         val bridge = notificationBridge ?: return
         val connected = runCatching { bridge.isConnected }.getOrDefault(false)
         val items = runCatching { bridge.notifications.map(::Bundle) }.getOrDefault(emptyList())
-        renderNotifications(items, connected)
+        val signature = items.joinToString("|") { "${it.getString("key")}:${it.getLong("postTime")}:${it.getString("title")}:${it.getString("text")}" }
+        val nextSignature = "$connected:$signature"
+        if (nextSignature != lastNotificationSignature) {
+            lastNotificationSignature = nextSignature
+            renderNotifications(items, connected)
+        }
     }
 
     private fun renderNotifications(items: List<Bundle>, connected: Boolean) {

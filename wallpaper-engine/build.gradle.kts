@@ -26,7 +26,7 @@ android {
     sourceSets {
         getByName("main") {
             java.srcDir("../vendor/Paged-Wallpaper/app/src/main/java")
-            java.include(
+            java.filter.include(
                 "com/example/MainActivity.kt",
                 "com/example/darken/**",
                 "com/example/data/**",
@@ -42,7 +42,7 @@ android {
                 "com/example/ui/theme/**",
                 "com/example/util/**",
             )
-            java.exclude(
+            java.filter.exclude(
                 "com/example/render/EdgeOverScrollController.kt",
                 "com/example/render/Vulkan**",
                 "com/example/render/WallpaperRenderCoordinator.kt",

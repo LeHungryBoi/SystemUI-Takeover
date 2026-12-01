@@ -18,7 +18,7 @@ Keep this document concise. Update it when launcher behavior changes.
 
 ## Backup and restore
 - `LauncherLayoutBackup` is the single versioned JSON codec and persistence format.
-- Backups contain page count, home page, ordered page items, folder children, empty slots, and dock apps.
+- Backups contain page count, home page, ordered page items, folder children, empty slots, and ordered dock apps/folders.
 - Export/import use Android's document picker. Restore resolves installed packages, skips missing apps, and reports the missing count.
 - Do not create a second preset format or special-case the screenshot layout in launcher runtime code.
 
@@ -33,4 +33,4 @@ Keep this document concise. Update it when launcher behavior changes.
 - Fit-style pages keep their small edge slip. Motion-blur sampling includes that visual displacement so the slight judder remains visible instead of being optimized away.
 
 ## Current boundary
-- App widgets are not hosted by the current workspace. The backup format currently restores app icons, folders, empty cells, and dock entries; widgets such as the weather card still require widget-host support.
+- App widgets are not hosted by the current workspace. The backup format currently restores app icons, folders, empty cells, and dock apps/folders; widgets such as the weather card still require widget-host support.

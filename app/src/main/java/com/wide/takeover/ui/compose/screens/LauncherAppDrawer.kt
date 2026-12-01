@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.wide.takeover.R
 import com.wide.takeover.ui.LaunchableAppEntry
 import com.wide.takeover.ui.TakeoverHomeUiState
+import com.wide.takeover.ui.compose.components.EdgeXIcons
 import kotlin.math.abs
 
 @Composable
@@ -90,7 +94,10 @@ internal fun LauncherAppDrawer(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(
                             text = stringResource(R.string.launcher_drawer_title),
                             style = MaterialTheme.typography.titleLarge,
@@ -102,16 +109,20 @@ internal fun LauncherAppDrawer(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        androidx.compose.material3.TextButton(onClick = onOpenBackup) {
-                            Text(stringResource(R.string.launcher_backup_button), fontSize = 12.sp)
-                        }
-                        androidx.compose.material3.TextButton(onClick = onOpenSettings) {
-                            Text(stringResource(R.string.launcher_open_settings), fontSize = 12.sp)
-                        }
-                        androidx.compose.material3.TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.compose_back), fontSize = 12.sp)
-                        }
+                    androidx.compose.material3.TextButton(onClick = onOpenBackup) {
+                        Text(stringResource(R.string.launcher_backup_button), fontSize = 12.sp)
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            painter = painterResource(EdgeXIcons.Settings),
+                            contentDescription = stringResource(R.string.launcher_open_settings),
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            painter = painterResource(EdgeXIcons.Abort),
+                            contentDescription = stringResource(R.string.compose_back),
+                        )
                     }
                 }
                 androidx.compose.material3.OutlinedTextField(

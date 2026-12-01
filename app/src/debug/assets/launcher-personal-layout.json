@@ -21,9 +21,7 @@
             "type": "app",
             "label": "APK Sweeper",
             "packageName": "",
-            "aliases": [
-              "APK Sweeper"
-            ]
+            "aliases": []
           },
           {
             "type": "app",
@@ -40,10 +38,8 @@
           {
             "type": "app",
             "label": "SwiftBackupPrem",
-            "packageName": "org.swiftapps.swiftbackup",
-            "aliases": [
-              "Swift Backup"
-            ]
+            "packageName": "",
+            "aliases": []
           },
           {
             "type": "app",
@@ -83,9 +79,7 @@
         "type": "app",
         "label": "Morphe",
         "packageName": "",
-        "aliases": [
-          "Morphe"
-        ]
+        "aliases": []
       },
       {
         "type": "app",
@@ -104,6 +98,10 @@
         "label": "VideoPlayer",
         "packageName": "",
         "aliases": []
+      },
+      {
+        "type": "spacer",
+        "id": "p0-slot-7"
       },
       {
         "type": "folder",
@@ -157,10 +155,18 @@
     ],
     [
       {
+        "type": "spacer",
+        "id": "p1-slot-0"
+      },
+      {
         "type": "app",
         "label": "RustDesk",
         "packageName": "com.carriez.flutter_hbb",
         "aliases": []
+      },
+      {
+        "type": "spacer",
+        "id": "p1-slot-2"
       },
       {
         "type": "app",
@@ -199,12 +205,16 @@
         "aliases": []
       },
       {
+        "type": "spacer",
+        "id": "p1-slot-8"
+      },
+      {
         "type": "app",
-        "label": "相册",
+        "label": "Google Photos",
         "packageName": "com.google.android.apps.photos",
         "aliases": [
           "Photos",
-          "Google Photos"
+          "相册"
         ]
       },
       {
@@ -247,6 +257,10 @@
         "aliases": []
       },
       {
+        "type": "spacer",
+        "id": "p1-slot-16"
+      },
+      {
         "type": "app",
         "label": "Sonolus",
         "packageName": "",
@@ -261,9 +275,7 @@
             "type": "app",
             "label": "Gemini",
             "packageName": "com.google.android.apps.bard",
-            "aliases": [
-              "Gemini"
-            ]
+            "aliases": []
           },
           {
             "type": "app",
@@ -417,11 +429,8 @@
       {
         "type": "app",
         "label": "相册",
-        "packageName": "com.google.android.apps.photos",
-        "aliases": [
-          "Photos",
-          "Google Photos"
-        ]
+        "packageName": "",
+        "aliases": []
       },
       {
         "type": "app",
@@ -468,7 +477,9 @@
       "type": "app",
       "label": "Camera",
       "packageName": "",
-      "aliases": []
+      "aliases": [
+        "相机"
+      ]
     }
   ]
 }

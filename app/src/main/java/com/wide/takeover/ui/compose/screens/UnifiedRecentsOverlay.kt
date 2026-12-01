@@ -7,9 +7,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -58,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -190,8 +192,17 @@ fun UnifiedRecentsOverlay(
                     AnimatedContent(
                         targetState = state.viewMode,
                         transitionSpec = {
-                            (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(180)))
-                                .togetherWith(fadeOut(tween(140)))
+                            (
+                                slideInVertically(
+                                    initialOffsetY = { fullHeight -> fullHeight / 7 },
+                                    animationSpec = tween(240),
+                                ) + scaleIn(initialScale = 0.94f, animationSpec = tween(240))
+                            ).togetherWith(
+                                slideOutVertically(
+                                    targetOffsetY = { fullHeight -> -fullHeight / 7 },
+                                    animationSpec = tween(190),
+                                ) + scaleOut(targetScale = 0.96f, animationSpec = tween(190)),
+                            )
                         },
                         label = "unified_recents_mode",
                     ) { mode ->
@@ -221,7 +232,6 @@ fun UnifiedRecentsOverlay(
                                             onReportFirstCardBounds = onReportFirstCardBounds,
                                             onSelect = { rect -> onSwitchTask(task, rect) },
                                             onDismissTask = { onDismissTask(task) },
-                                            modifier = Modifier.animateItem(),
                                         )
                                     }
                                 }
@@ -476,13 +486,20 @@ private fun UnifiedGridTaskCard(
     val colors = LocalEdgeXColors.current
     val haptic = LocalHapticFeedback.current
     val offsetY = remember(task.taskId) { Animatable(0f) }
-    val entranceAlpha = remember(task.taskId) { Animatable(0f) }
-    val entranceScale = remember(task.taskId) { Animatable(0.88f) }
-    val entranceOffsetY = remember(task.taskId) { Animatable(38f) }
+    var entrancePlayed by rememberSaveable(task.taskId) {
+        mutableStateOf(entranceOrder >= 6)
+    }
+    val entranceAlpha = remember(task.taskId) { Animatable(if (entrancePlayed) 1f else 0f) }
+    val entranceScale = remember(task.taskId) { Animatable(if (entrancePlayed) 1f else 0.88f) }
+    val entranceOffsetY = remember(task.taskId) { Animatable(if (entrancePlayed) 0f else 38f) }
     var cardBounds by remember(task.taskId) { mutableStateOf<Rect?>(null) }
 
     LaunchedEffect(task.taskId) {
-        delay((entranceOrder.coerceAtMost(12) * 42L))
+        if (entrancePlayed) return@LaunchedEffect
+        // Mark before animating so a lazy item that is recycled during scrolling
+        // never replays its entrance when it returns to the viewport.
+        entrancePlayed = true
+        delay((entranceOrder.coerceAtMost(5) * 42L))
         coroutineScope {
             launch { entranceAlpha.animateTo(1f, animationSpec = tween(190)) }
             launch { entranceScale.animateTo(1f, animationSpec = tween(250)) }
@@ -507,16 +524,47 @@ private fun UnifiedGridTaskCard(
             }
             .fillMaxWidth(),
     ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        ) {
+            UnifiedAppIconAvatar(icon = appIcon, size = 22.dp)
+            Text(
+                text = task.label,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = UnifiedCardBg,
             border = BorderStroke(
                 width = if (task.isCurrentTask) 1.5.dp else 1.dp,
-                color = if (task.isCurrentTask) colors.accent.copy(alpha = 0.78f) else UnifiedBorder,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (task.isCurrentTask) 0.62f else 0.30f),
+                        colors.accent.copy(alpha = if (task.isCurrentTask) 0.64f else 0.20f),
+                        Color.White.copy(alpha = 0.08f),
+                    ),
+                ),
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
+                .shadow(
+                    elevation = if (task.isCurrentTask) 20.dp else 12.dp,
+                    shape = RoundedCornerShape(20.dp),
+                    ambientColor = colors.accent.copy(alpha = 0.16f),
+                    spotColor = Color.Black.copy(alpha = 0.52f),
+                )
                 .onGloballyPositioned { coords ->
                     val rect = coords.toWindowRectOrNull() ?: return@onGloballyPositioned
                     cardBounds = rect
@@ -561,24 +609,6 @@ private fun UnifiedGridTaskCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 4.dp),
-        ) {
-            UnifiedAppIconAvatar(icon = appIcon, size = 22.dp)
-            Text(
-                text = task.label,
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
 }
 

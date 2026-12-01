@@ -82,6 +82,7 @@ import androidx.compose.ui.window.Dialog
 import com.wide.takeover.R
 import com.wide.takeover.ui.LaunchableAppEntry
 import com.wide.takeover.ui.LauncherFolderEntry
+import com.wide.takeover.ui.LauncherWorkspaceItem
 import com.wide.takeover.ui.TakeoverHomeUiState
 import com.wide.takeover.ui.compose.components.EdgeXIcons
 import com.wide.takeover.ui.compose.theme.LocalEdgeXColors

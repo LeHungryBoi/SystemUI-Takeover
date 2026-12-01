@@ -87,7 +87,6 @@ internal class LauncherEdgeRevealController(
             }
             val consumed = minOf(availableToReturn, requestedReturn)
             pullPx -= consumed
-            outwardVelocityNorm *= 0.45f
             if (pullPx <= RESET_EPSILON_PX) reset()
             return consumed
         }

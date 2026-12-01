@@ -59,7 +59,7 @@ There are two separate layers. Do not treat them as one global service.
 
 An app advertises a third-party tile by declaring an exported TileService with an intent filter for TileService.ACTION_QS_TILE and android:permission="android.permission.BIND_QUICK_SETTINGS_TILE". PackageManager indexes that service declaration. AOSP SystemUI's TileQueryHelper.addPackageTiles() discovers candidates using the same PackageManager query:
 
-\`\`\`kotlin
+```kotlin
 val matches = packageManager.queryIntentServicesAsUser(
     Intent(TileService.ACTION_QS_TILE),
     0,
@@ -74,7 +74,7 @@ val candidates = matches.mapNotNull { resolveInfo ->
     val component = ComponentName(service.packageName, service.name)
     // service.loadLabel(packageManager), service.loadIcon(packageManager), component
 }
-\`\`\`
+```
 
 - This returns services that declare the QS action for the requested Android user. It is the correct place to discover available candidates; no manifest scraping or separate third-party app database is needed.
 - Use the active/current user ID, not UserHandle.myUserId() by assumption. SystemUI's implementation uses UserTracker.getUserId(). system_server itself runs as the system user, which is not necessarily the foreground user. Query and bind for the same user.

@@ -97,12 +97,6 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val searchPendingToast = stringResource(R.string.compose_search_pending_toast)
-    val appTransitionStyleName = when (state.appTransitionStyle) {
-        "windows_phone" -> stringResource(R.string.app_transition_style_windows_phone)
-        "iphone" -> stringResource(R.string.app_transition_style_iphone)
-        "classic" -> stringResource(R.string.app_transition_style_classic)
-        else -> stringResource(R.string.app_transition_style_default)
-    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -365,6 +359,12 @@ private fun AdvancedSettings(state: HomeUiState, callbacks: HomeCallbacks) {
     val hapticType = hapticFeedbackTypes.firstOrNull { it.value == state.hapticType }
         ?: hapticFeedbackTypes.first()
     val hapticTypeLabel = stringResource(hapticType.labelRes)
+    val appTransitionStyleName = when (state.appTransitionStyle) {
+        "windows_phone" -> stringResource(R.string.app_transition_style_windows_phone)
+        "iphone" -> stringResource(R.string.app_transition_style_iphone)
+        "classic" -> stringResource(R.string.app_transition_style_classic)
+        else -> stringResource(R.string.app_transition_style_default)
+    }
 
     HapticFeedbackTypeSheet(
         open = showHapticTypeSheet,

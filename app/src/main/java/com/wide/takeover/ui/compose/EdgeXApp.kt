@@ -360,7 +360,7 @@ private fun Context.readHomeUiState(): HomeUiState =
         ).toIntOrNull() ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toInt(),
         appTransitionStyle = getConfigString(
             AppConfig.APP_TRANSITION_STYLE,
-            AppConfig.APP_TRANSITION_STYLE_CLASSIC,
+            AppConfig.APP_TRANSITION_STYLE_DEFAULT,
         ),
     )
 

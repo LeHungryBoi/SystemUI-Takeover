@@ -162,17 +162,29 @@ class AppTransitionPolicyTest {
     }
 
     @Test
-    fun computeFrameRotatesAndScalesSymmetricallyForOpenAndClose() {
-        val openStart = AppTransitionPolicy.computeFrame(AppTransitionPolicy.TransitionKind.OPEN_APP, 0f, 45f)
-        val openEnd = AppTransitionPolicy.computeFrame(AppTransitionPolicy.TransitionKind.OPEN_APP, 1f, 45f)
+    fun classicPresetRotatesAndScalesSymmetricallyForOpenAndClose() {
+        val openStart = AppTransitionPolicy.computeFrame(
+            AppTransitionPolicy.TransitionKind.OPEN_APP, 0f, 45f,
+            fullBounds = null, anchorBounds = null, style = AppTransitionPolicy.TransitionStyle.CLASSIC,
+        )
+        val openEnd = AppTransitionPolicy.computeFrame(
+            AppTransitionPolicy.TransitionKind.OPEN_APP, 1f, 45f,
+            fullBounds = null, anchorBounds = null, style = AppTransitionPolicy.TransitionStyle.CLASSIC,
+        )
         assertEquals(-45f, openStart.primaryRotationDeg, 0.01f)
         assertTrue(openStart.primaryScale < 0.5f)
         assertEquals(0f, openEnd.primaryRotationDeg, 0.01f)
         assertEquals(1f, openEnd.primaryScale, 0.01f)
         assertEquals(1f, openEnd.primaryAlpha, 0.01f)
 
-        val closeStart = AppTransitionPolicy.computeFrame(AppTransitionPolicy.TransitionKind.CLOSE_APP, 0f, 90f)
-        val closeEnd = AppTransitionPolicy.computeFrame(AppTransitionPolicy.TransitionKind.CLOSE_APP, 1f, 90f)
+        val closeStart = AppTransitionPolicy.computeFrame(
+            AppTransitionPolicy.TransitionKind.CLOSE_APP, 0f, 90f,
+            fullBounds = null, anchorBounds = null, style = AppTransitionPolicy.TransitionStyle.CLASSIC,
+        )
+        val closeEnd = AppTransitionPolicy.computeFrame(
+            AppTransitionPolicy.TransitionKind.CLOSE_APP, 1f, 90f,
+            fullBounds = null, anchorBounds = null, style = AppTransitionPolicy.TransitionStyle.CLASSIC,
+        )
         assertEquals(0f, closeStart.primaryRotationDeg, 0.01f)
         assertEquals(1f, closeStart.primaryScale, 0.01f)
         assertEquals(90f, closeEnd.primaryRotationDeg, 0.01f)
@@ -191,6 +203,7 @@ class AppTransitionPolicyTest {
             maxRotationDegrees = 45f,
             fullBounds = full,
             anchorBounds = icon,
+            style = AppTransitionPolicy.TransitionStyle.CLASSIC,
         )
         assertEquals(icon.centerX, openStart.primaryCenterX, 0.01f)
         assertEquals(icon.centerY, openStart.primaryCenterY, 0.01f)
@@ -203,6 +216,7 @@ class AppTransitionPolicyTest {
             maxRotationDegrees = 45f,
             fullBounds = full,
             anchorBounds = icon,
+            style = AppTransitionPolicy.TransitionStyle.CLASSIC,
         )
         assertEquals(full.centerX, openEnd.primaryCenterX, 0.01f)
         assertEquals(full.centerY, openEnd.primaryCenterY, 0.01f)
@@ -215,6 +229,7 @@ class AppTransitionPolicyTest {
             maxRotationDegrees = 60f,
             fullBounds = full,
             anchorBounds = icon,
+            style = AppTransitionPolicy.TransitionStyle.CLASSIC,
         )
         assertEquals(icon.centerX, closeEnd.primaryCenterX, 0.01f)
         assertEquals(icon.centerY, closeEnd.primaryCenterY, 0.01f)
@@ -222,7 +237,7 @@ class AppTransitionPolicyTest {
     }
 
     @Test
-    fun transitionStyleDefaultsToClassicAndCanSelectSeamlessMorph() {
+    fun transitionStyleDefaultsToDefaultAndMigratesSeamlessMorph() {
         val empty: (String, String) -> String = { _, def -> def }
         assertEquals(AppTransitionPolicy.TransitionStyle.DEFAULT, AppTransitionPolicy.resolveStyle(empty))
 

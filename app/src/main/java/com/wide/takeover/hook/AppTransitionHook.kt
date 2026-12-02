@@ -537,7 +537,13 @@ internal object AppTransitionHook {
                 )
                 activeAnimations.put(token, active)?.let { previous ->
                     previous.cancelled = true
+                    previous.finished = true
                     animHandler.removeCallbacks(previous.watchdog)
+                    previous.frameCallback?.let { oldFrame ->
+                        runCatching { Choreographer.getInstance().removeFrameCallback(oldFrame) }
+                    }
+                    releasePreviewSurfaces(previous.previewSurfaces)
+                    invokeFinishCallback(previous.finishCallback, previous.finishMethod)
                 }
                 animHandler.postDelayed(watchdog, durationMs + 500L)
 
@@ -596,9 +602,12 @@ internal object AppTransitionHook {
                 XposedBridge.log("$TAG: AppTransitionHook animation error: ${t.javaClass.simpleName}: ${t.message}")
                 runCatching { startTx?.apply() }
                 runCatching { startTx?.close() }
-                releasePreviewSurfaces(previewSurfaces)
-                completeActiveAnimation(token)
-                invokeFinishCallback(finishCallback, reflection.finishOnFinished)
+                if (activeAnimations.containsKey(token)) {
+                    completeActiveAnimation(token)
+                } else {
+                    releasePreviewSurfaces(previewSurfaces)
+                    invokeFinishCallback(finishCallback, reflection.finishOnFinished)
+                }
             }
         }
     }

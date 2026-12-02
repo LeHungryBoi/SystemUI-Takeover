@@ -13,6 +13,7 @@ Instructions and engineering guidelines for coding agents working in this reposi
 
 - avoid padding, long winded paragraph, jargon, defensive hedging.
 - skip intros, restating your request, and line-by-line code recaps—only state what changed, why, and any open issues.
+- 用简短的中文写Markdown文档
 
 ## Code Style & Modularity
 

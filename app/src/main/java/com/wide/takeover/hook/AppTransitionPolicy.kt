@@ -422,7 +422,11 @@ internal object AppTransitionPolicy {
         val scaleXEnd = (end.width / fullBounds.width).coerceIn(0.035f, 1f)
         val scaleYEnd = (end.height / fullBounds.height).coerceIn(0.035f, 1f)
         val radius = minOf(target.width, target.height) * 0.48f
-        val corner = if (opening) lerp(radius, 0f, springProgress) else lerp(0f, radius, springProgress)
+        val corner = (if (opening) {
+            lerp(radius, 0f, springProgress)
+        } else {
+            lerp(0f, radius, springProgress)
+        }).coerceAtLeast(0f)
 
         return ScaleRotateFrame(
             primaryScale = 1f,

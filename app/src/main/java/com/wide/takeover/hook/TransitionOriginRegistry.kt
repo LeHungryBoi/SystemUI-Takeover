@@ -71,11 +71,11 @@ internal object TransitionOriginRegistry {
         )
     }
 
-    fun consumePendingOrigin(
+    fun consumePendingOriginDetails(
         packageName: String,
         taskId: Int,
         nowMs: Long = SystemClock.uptimeMillis(),
-    ): AppTransitionPolicy.BoundsRect? {
+    ): PendingOrigin? {
         val current = pendingOrigin ?: return null
         if (nowMs - current.recordedAtMs > ORIGIN_TTL_MS) {
             pendingOrigin = null
@@ -85,11 +85,18 @@ internal object TransitionOriginRegistry {
         val matchesPkg = !current.packageName.isNullOrBlank() && current.packageName == packageName
         return if (matchesTask || matchesPkg) {
             pendingOrigin = null
-            current.bounds
+            current
         } else {
             null
         }
     }
+
+    fun consumePendingOrigin(
+        packageName: String,
+        taskId: Int,
+        nowMs: Long = SystemClock.uptimeMillis(),
+    ): AppTransitionPolicy.BoundsRect? =
+        consumePendingOriginDetails(packageName, taskId, nowMs)?.bounds
 
     fun getIconBounds(packageName: String): AppTransitionPolicy.BoundsRect? =
         iconBounds[packageName]

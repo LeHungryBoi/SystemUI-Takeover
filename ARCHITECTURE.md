@@ -68,5 +68,6 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
 - Package & `applicationId`: `com.wide.takeover`
 - Android 15+ (`minSdk = 35`), `compileSdk = 36`, `targetSdk = 36`
 - Versioning: `versionName = "1.0.<patch>"` (`0` locally; injected via `-PappVersionPatch="${{ github.run_number }}"` in CI)
+- Debug signing uses repo-root `debug.keystore` (`storePassword`/`keyPassword` `android`, alias `androiddebugkey`). The file is gitignored. `:app:ensureDebugKeystore` creates it with `keytool` when missing, matching `.github/workflows/android.yml`. A key created on this machine is not the CI cache key, so an APK signed here will not update over a CI-signed install.
 - Xposed API 82+ (`compileOnly("de.robv.android.xposed:api:82")`), enabled for System Framework (`android`) scope in LSPosed
 - Isolated system data directory: `/data/system/takeover/`

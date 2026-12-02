@@ -56,6 +56,37 @@ android {
     }
 }
 
+// debug.keystore is gitignored. Create the same debug key CI generates so
+// validateSigningDebug does not fail on a fresh checkout.
+val ensureDebugKeystore = tasks.register<Exec>("ensureDebugKeystore") {
+    group = "build"
+    description = "Create repo-root debug.keystore when it is missing."
+    val keystore = file("${rootDir}/debug.keystore")
+    onlyIf { !keystore.exists() }
+    val exe = if (System.getProperty("os.name").lowercase().contains("win")) "keytool.exe" else "keytool"
+    val javaHome = File(System.getProperty("java.home"))
+    val keytool = listOf(File(javaHome, "bin/$exe"), File(javaHome.parentFile, "bin/$exe"))
+        .firstOrNull { it.isFile }
+    commandLine(
+        keytool?.absolutePath ?: exe,
+        "-genkeypair",
+        "-keystore", keystore.absolutePath,
+        "-storepass", "android",
+        "-alias", "androiddebugkey",
+        "-keypass", "android",
+        "-keyalg", "RSA",
+        "-keysize", "2048",
+        "-validity", "10000",
+        "-dname", "CN=Android Debug,O=Android,C=US",
+    )
+}
+
+tasks.configureEach {
+    if (name == "validateSigningDebug" || name == "packageDebug" || name == "signDebug") {
+        dependsOn(ensureDebugKeystore)
+    }
+}
+
 dependencies {
     implementation(project(":wallpaper-engine"))
     compileOnly("de.robv.android.xposed:api:82")

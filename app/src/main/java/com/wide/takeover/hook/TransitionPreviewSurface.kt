@@ -5,19 +5,26 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import android.view.Surface
 import android.view.SurfaceControl
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 /**
- * A one-shot image layer attached to an app transition leash.
+ * A short-lived image layer attached to an app transition leash.
  *
- * Its buffer is deliberately rendered at a bounded resolution, then scaled to the
- * task leash's local bounds by AppTransitionHook. The child inherits the app leash
- * transform, so an icon image follows the exact same icon-to-window path as the app.
+ * Adaptive icons are deliberately split into their platform background and foreground layers.
+ * The background follows the expanding app shell. The foreground is a separate square surface
+ * whose per-frame transform compensates for the app leash's non-uniform scale, so the logo never
+ * gets stretched into the app's portrait/landscape aspect ratio.
  */
 internal class TransitionPreviewSurface private constructor(
     val control: SurfaceControl,
@@ -25,25 +32,57 @@ internal class TransitionPreviewSurface private constructor(
     val bufferWidth: Int,
     val bufferHeight: Int,
     val imageKind: ImageKind,
+    private val taskWidthPx: Int,
+    private val taskHeightPx: Int,
+    val iconSidePx: Float = 0f,
 ) {
     enum class ImageKind {
-        APP_ICON,
+        ICON_BACKGROUND,
+        ICON_FOREGROUND,
+        LEGACY_ICON,
         TASK_SNAPSHOT,
     }
 
-    val scaleX: Float
-        get() = bufferWidth.coerceAtLeast(1).let { localWidth -> localBoundsWidth / localWidth.toFloat() }
-
-    val scaleY: Float
-        get() = bufferHeight.coerceAtLeast(1).let { localHeight -> localBoundsHeight / localHeight.toFloat() }
-
     private var localBoundsWidth: Float = bufferWidth.toFloat()
     private var localBoundsHeight: Float = bufferHeight.toFloat()
+    private var localPositionX: Float = 0f
+    private var localPositionY: Float = 0f
+
+    val scaleX: Float
+        get() = localBoundsWidth / bufferWidth.coerceAtLeast(1).toFloat()
+
+    val scaleY: Float
+        get() = localBoundsHeight / bufferHeight.coerceAtLeast(1).toFloat()
+
+    val positionX: Float
+        get() = localPositionX
+
+    val positionY: Float
+        get() = localPositionY
+
     private val released = AtomicBoolean(false)
 
-    fun setLocalBounds(width: Int, height: Int) {
-        localBoundsWidth = width.toFloat().coerceAtLeast(1f)
-        localBoundsHeight = height.toFloat().coerceAtLeast(1f)
+    /**
+     * Keep the foreground glyph square in display space while its parent app leash expands with
+     * different X/Y scales. Its size is animated independently from the outer app shell.
+     */
+    fun setForegroundScreenSize(screenSizePx: Float, parentScaleX: Float, parentScaleY: Float) {
+        if (imageKind != ImageKind.ICON_FOREGROUND && imageKind != ImageKind.LEGACY_ICON) return
+
+        val desiredScreenSize = screenSizePx.coerceAtLeast(1f)
+        val safeParentScaleX = abs(parentScaleX).coerceAtLeast(0.001f)
+        val safeParentScaleY = abs(parentScaleY).coerceAtLeast(0.001f)
+        localBoundsWidth = desiredScreenSize / safeParentScaleX
+        localBoundsHeight = desiredScreenSize / safeParentScaleY
+        localPositionX = (taskWidthPx - localBoundsWidth) / 2f
+        localPositionY = (taskHeightPx - localBoundsHeight) / 2f
+    }
+
+    fun resetToTaskBounds() {
+        localBoundsWidth = taskWidthPx.toFloat()
+        localBoundsHeight = taskHeightPx.toFloat()
+        localPositionX = 0f
+        localPositionY = 0f
     }
 
     fun release() {
@@ -55,19 +94,74 @@ internal class TransitionPreviewSurface private constructor(
     companion object {
         private const val MAX_BUFFER_EDGE_PX = 1600
 
+        /**
+         * Returns layers in background-then-foreground order. The caller inserts the task
+         * snapshot between them so the snapshot fills the shell without covering the logo.
+         */
         fun fromAppIcon(
             context: Context,
             parent: SurfaceControl,
             packageName: String,
             taskWidth: Int,
             taskHeight: Int,
-        ): TransitionPreviewSurface? = runCatching {
-            val drawable = context.packageManager.getApplicationIcon(packageName)
-            create(parent, taskWidth, taskHeight, ImageKind.APP_ICON) { canvas, width, height ->
-                drawable.setBounds(0, 0, width, height)
-                drawable.draw(canvas)
+            iconSidePx: Float,
+        ): List<TransitionPreviewSurface> {
+            val created = mutableListOf<TransitionPreviewSurface>()
+            return try {
+                val drawable = context.packageManager.getApplicationIcon(packageName)
+                val adaptive = drawable as? AdaptiveIconDrawable
+
+                if (adaptive != null) {
+                    adaptive.background?.let { background ->
+                        created += create(
+                            parent = parent,
+                            taskWidth = taskWidth,
+                            taskHeight = taskHeight,
+                            imageKind = ImageKind.ICON_BACKGROUND,
+                            logicalWidth = taskWidth,
+                            logicalHeight = taskHeight,
+                        ) { canvas, width, height ->
+                            drawAdaptiveLayer(adaptive, background, canvas, width, height)
+                        }
+                    }
+
+                    adaptive.foreground?.let { foreground ->
+                        val side = min(taskWidth, taskHeight).coerceAtLeast(1)
+                        created += create(
+                            parent = parent,
+                            taskWidth = taskWidth,
+                            taskHeight = taskHeight,
+                            imageKind = ImageKind.ICON_FOREGROUND,
+                            logicalWidth = side,
+                            logicalHeight = side,
+                            iconSidePx = iconSidePx,
+                        ) { canvas, width, height ->
+                            drawAdaptiveLayer(adaptive, foreground, canvas, width, height)
+                        }
+                    }
+                }
+
+                if (created.isEmpty()) {
+                    val side = min(taskWidth, taskHeight).coerceAtLeast(1)
+                    created += create(
+                        parent = parent,
+                        taskWidth = taskWidth,
+                        taskHeight = taskHeight,
+                        imageKind = ImageKind.LEGACY_ICON,
+                        logicalWidth = side,
+                        logicalHeight = side,
+                        iconSidePx = iconSidePx,
+                    ) { canvas, width, height ->
+                        drawDrawableFit(drawable, canvas, width, height)
+                    }
+                }
+
+                created
+            } catch (_: Throwable) {
+                created.forEach { it.release() }
+                emptyList()
             }
-        }.getOrNull()
+        }
 
         fun fromTaskSnapshot(
             parent: SurfaceControl,
@@ -81,7 +175,14 @@ internal class TransitionPreviewSurface private constructor(
             }.getOrNull() ?: return null
             return try {
                 runCatching {
-                    create(parent, taskWidth, taskHeight, ImageKind.TASK_SNAPSHOT) { canvas, width, height ->
+                    create(
+                        parent = parent,
+                        taskWidth = taskWidth,
+                        taskHeight = taskHeight,
+                        imageKind = ImageKind.TASK_SNAPSHOT,
+                        logicalWidth = taskWidth,
+                        logicalHeight = taskHeight,
+                    ) { canvas, width, height ->
                         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                         canvas.drawBitmap(bitmap, null, Rect(0, 0, width, height), paint)
                     }
@@ -95,16 +196,21 @@ internal class TransitionPreviewSurface private constructor(
             parent: SurfaceControl,
             taskWidth: Int,
             taskHeight: Int,
-            kind: ImageKind,
+            imageKind: ImageKind,
+            logicalWidth: Int,
+            logicalHeight: Int,
+            iconSidePx: Float = 0f,
             draw: (Canvas, Int, Int) -> Unit,
         ): TransitionPreviewSurface {
             require(taskWidth > 0 && taskHeight > 0)
-            val scale = minOf(1f, MAX_BUFFER_EDGE_PX.toFloat() / maxOf(taskWidth, taskHeight))
-            val bufferWidth = (taskWidth * scale).toInt().coerceAtLeast(1)
-            val bufferHeight = (taskHeight * scale).toInt().coerceAtLeast(1)
+            require(logicalWidth > 0 && logicalHeight > 0)
+
+            val bufferScale = min(1f, MAX_BUFFER_EDGE_PX.toFloat() / max(logicalWidth, logicalHeight))
+            val bufferWidth = (logicalWidth * bufferScale).toInt().coerceAtLeast(1)
+            val bufferHeight = (logicalHeight * bufferScale).toInt().coerceAtLeast(1)
 
             val control = SurfaceControl.Builder()
-                .setName("TakeoverTransitionPreview-$kind")
+                .setName("TakeoverTransitionPreview-$imageKind")
                 .setParent(parent)
                 .setBufferSize(bufferWidth, bufferHeight)
                 .setFormat(PixelFormat.RGBA_8888)
@@ -119,20 +225,59 @@ internal class TransitionPreviewSurface private constructor(
                 } finally {
                     producer.unlockCanvasAndPost(canvas)
                 }
+
                 return TransitionPreviewSurface(
                     control = control,
                     producer = producer,
                     bufferWidth = bufferWidth,
                     bufferHeight = bufferHeight,
-                    imageKind = kind,
+                    imageKind = imageKind,
+                    taskWidthPx = taskWidth,
+                    taskHeightPx = taskHeight,
+                    iconSidePx = iconSidePx,
                 ).apply {
-                    setLocalBounds(taskWidth, taskHeight)
+                    localBoundsWidth = logicalWidth.toFloat()
+                    localBoundsHeight = logicalHeight.toFloat()
+                    localPositionX = (taskWidth - logicalWidth) / 2f
+                    localPositionY = (taskHeight - logicalHeight) / 2f
                 }
             } catch (t: Throwable) {
                 runCatching { producer.release() }
                 runCatching { control.release() }
                 throw t
             }
+        }
+
+        private fun drawAdaptiveLayer(
+            adaptive: AdaptiveIconDrawable,
+            layer: Drawable,
+            canvas: Canvas,
+            width: Int,
+            height: Int,
+        ) {
+            // Setting bounds makes AdaptiveIconDrawable lay out both child layers with Android's
+            // standard 25% reveal inset and updates the device-specific adaptive-icon mask.
+            adaptive.setBounds(0, 0, width, height)
+            val mask = Path(adaptive.iconMask)
+            val save = canvas.save()
+            try {
+                canvas.clipPath(mask)
+                layer.draw(canvas)
+            } finally {
+                canvas.restoreToCount(save)
+            }
+        }
+
+        private fun drawDrawableFit(drawable: Drawable, canvas: Canvas, width: Int, height: Int) {
+            val intrinsicWidth = drawable.intrinsicWidth.takeIf { it > 0 }?.toFloat() ?: width.toFloat()
+            val intrinsicHeight = drawable.intrinsicHeight.takeIf { it > 0 }?.toFloat() ?: height.toFloat()
+            val fitScale = min(width / intrinsicWidth, height / intrinsicHeight)
+            val drawWidth = (intrinsicWidth * fitScale).toInt().coerceAtLeast(1)
+            val drawHeight = (intrinsicHeight * fitScale).toInt().coerceAtLeast(1)
+            val left = (width - drawWidth) / 2
+            val top = (height - drawHeight) / 2
+            drawable.setBounds(left, top, left + drawWidth, top + drawHeight)
+            drawable.draw(canvas)
         }
     }
 }

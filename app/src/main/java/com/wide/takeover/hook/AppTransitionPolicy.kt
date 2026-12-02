@@ -37,7 +37,11 @@ internal object AppTransitionPolicy {
     }
 
     enum class TransitionStyle {
+        DEFAULT,
+        WINDOWS_PHONE,
+        IPHONE,
         CLASSIC,
+        /** Compatibility value for configurations written by older Takeover builds. */
         SEAMLESS_MORPH,
     }
 
@@ -120,9 +124,12 @@ internal object AppTransitionPolicy {
         ).toLongOrNull()?.coerceIn(120L, 1200L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
 
     fun resolveStyle(resolveConfig: (String, String) -> String): TransitionStyle =
-        when (resolveConfig(AppConfig.APP_TRANSITION_STYLE, AppConfig.APP_TRANSITION_STYLE_CLASSIC)) {
-            AppConfig.APP_TRANSITION_STYLE_SEAMLESS_MORPH -> TransitionStyle.SEAMLESS_MORPH
-            else -> TransitionStyle.CLASSIC
+        when (resolveConfig(AppConfig.APP_TRANSITION_STYLE, AppConfig.APP_TRANSITION_STYLE_DEFAULT)) {
+            AppConfig.APP_TRANSITION_STYLE_CLASSIC -> TransitionStyle.CLASSIC
+            AppConfig.APP_TRANSITION_STYLE_WINDOWS_PHONE -> TransitionStyle.WINDOWS_PHONE
+            AppConfig.APP_TRANSITION_STYLE_IPHONE -> TransitionStyle.IPHONE
+            AppConfig.APP_TRANSITION_STYLE_SEAMLESS_MORPH -> TransitionStyle.DEFAULT
+            else -> TransitionStyle.DEFAULT
         }
 
     fun bottomDrawerTarget(fullBounds: BoundsRect): BoundsRect {
@@ -130,6 +137,22 @@ internal object AppTransitionPolicy {
         val left = fullBounds.centerX - extent / 2f
         val top = fullBounds.bottom + extent * 0.55f
         return BoundsRect(left, top, left + extent, top + extent)
+    }
+
+    /**
+     * A visible in-screen destination for closing apps whose launcher icon is not
+     * currently visible. This is intentionally different from targeting a stale icon
+     * or shrinking/fading the app away below the display.
+     */
+    fun homePortalTarget(fullBounds: BoundsRect): BoundsRect {
+        val extent = (minOf(fullBounds.width, fullBounds.height) * 0.105f).coerceIn(44f, 96f)
+        val centerY = fullBounds.bottom - extent * 0.78f
+        return BoundsRect(
+            left = fullBounds.centerX - extent / 2f,
+            top = centerY - extent / 2f,
+            right = fullBounds.centerX + extent / 2f,
+            bottom = centerY + extent / 2f,
+        )
     }
 
     fun isExcludedComponent(packageName: String, className: String): Boolean {
@@ -264,11 +287,166 @@ internal object AppTransitionPolicy {
         anchorBounds: BoundsRect?,
         style: TransitionStyle = TransitionStyle.CLASSIC,
     ): ScaleRotateFrame {
-        val t = rawFraction.coerceIn(0f, 1f)
-        if (style == TransitionStyle.SEAMLESS_MORPH) {
-            return computeSeamlessMorphFrame(kind, t, fullBounds, anchorBounds)
+        val fraction = rawFraction.coerceIn(0f, 1f)
+        return when (style) {
+            TransitionStyle.DEFAULT,
+            TransitionStyle.SEAMLESS_MORPH -> computeDefaultMorphFrame(kind, fraction, fullBounds, anchorBounds)
+            TransitionStyle.WINDOWS_PHONE -> computeWindowsPhoneFrame(kind, fraction, fullBounds, anchorBounds)
+            TransitionStyle.IPHONE -> computeIphoneFrame(kind, fraction, fullBounds, anchorBounds)
+            TransitionStyle.CLASSIC -> computeClassicFrame(kind, fraction, maxRotationDegrees, fullBounds, anchorBounds)
         }
-        val eased = easeOutCubic(t)
+    }
+
+    private fun computeDefaultMorphFrame(
+        kind: TransitionKind,
+        fraction: Float,
+        fullBounds: BoundsRect?,
+        anchorBounds: BoundsRect?,
+    ): ScaleRotateFrame {
+        if (kind == TransitionKind.IGNORE || fullBounds == null || fullBounds.isEmpty) {
+            return identityFrame()
+        }
+
+        val opening = kind == TransitionKind.OPEN_APP || kind == TransitionKind.SWITCH_APP
+        val visibleAnchor = anchorBounds?.takeUnless { it.isEmpty }
+        val portalRoute = !opening && visibleAnchor == null
+        val target = visibleAnchor ?: if (opening) bottomDrawerTarget(fullBounds) else homePortalTarget(fullBounds)
+        val progress = easeOutCubic(fraction)
+
+        val start = if (opening) target else fullBounds
+        val end = if (opening) fullBounds else target
+        val startScaleX = (start.width / fullBounds.width).coerceIn(0.035f, 1f)
+        val startScaleY = (start.height / fullBounds.height).coerceIn(0.035f, 1f)
+        val endScaleX = (end.width / fullBounds.width).coerceIn(0.035f, 1f)
+        val endScaleY = (end.height / fullBounds.height).coerceIn(0.035f, 1f)
+
+        val portalArc = if (portalRoute) kotlin.math.sin(progress * Math.PI.toFloat()) else 0f
+        val centerX = lerp(start.centerX, end.centerX, progress) +
+            if (portalRoute) portalArc * fullBounds.width * 0.075f else 0f
+        val centerY = lerp(start.centerY, end.centerY, progress) -
+            if (portalRoute) portalArc * fullBounds.height * 0.025f else 0f
+        val scaleX = lerp(startScaleX, endScaleX, progress)
+        val scaleY = lerp(startScaleY, endScaleY, progress)
+        val targetRadius = minOf(target.width, target.height) * 0.48f
+        val radius = if (opening) lerp(targetRadius, 0f, progress) else lerp(0f, targetRadius, progress)
+
+        return ScaleRotateFrame(
+            primaryScale = 1f,
+            primaryRotationDeg = 0f,
+            primaryAlpha = 1f,
+            primaryCornerRadiusPx = radius,
+            secondaryScale = 1f,
+            secondaryAlpha = 1f,
+            primaryOnTop = true,
+            primaryCenterX = centerX,
+            primaryCenterY = centerY,
+            primaryScaleX = scaleX,
+            primaryScaleY = scaleY,
+        )
+    }
+
+    /**
+     * A tile-like route: the window travels along a slight curved track with a
+     * restrained tilt, echoing the spatial motion of Windows Phone tiles.
+     */
+    private fun computeWindowsPhoneFrame(
+        kind: TransitionKind,
+        fraction: Float,
+        fullBounds: BoundsRect?,
+        anchorBounds: BoundsRect?,
+    ): ScaleRotateFrame {
+        if (kind == TransitionKind.IGNORE || fullBounds == null || fullBounds.isEmpty) {
+            return identityFrame()
+        }
+
+        val opening = kind == TransitionKind.OPEN_APP || kind == TransitionKind.SWITCH_APP
+        val target = anchorBounds?.takeUnless { it.isEmpty }
+            ?: if (opening) bottomDrawerTarget(fullBounds) else homePortalTarget(fullBounds)
+        val progress = easeOutCubic(fraction)
+        val start = if (opening) target else fullBounds
+        val end = if (opening) fullBounds else target
+        val dx = end.centerX - start.centerX
+        val dy = end.centerY - start.centerY
+        val distance = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+        val normalX = -dy / distance
+        val normalY = dx / distance
+        val arc = kotlin.math.sin(progress * Math.PI.toFloat()) * minOf(fullBounds.width * 0.085f, 124f)
+        val scaleXStart = (start.width / fullBounds.width).coerceIn(0.035f, 1f)
+        val scaleYStart = (start.height / fullBounds.height).coerceIn(0.035f, 1f)
+        val scaleXEnd = (end.width / fullBounds.width).coerceIn(0.035f, 1f)
+        val scaleYEnd = (end.height / fullBounds.height).coerceIn(0.035f, 1f)
+        val centerX = lerp(start.centerX, end.centerX, progress) + normalX * arc
+        val centerY = lerp(start.centerY, end.centerY, progress) + normalY * arc
+        val radius = minOf(target.width, target.height) * 0.46f
+        val corner = if (opening) lerp(radius, 0f, progress) else lerp(0f, radius, progress)
+        val rotation = if (opening) lerp(-7f, 0f, progress) else lerp(0f, 7f, progress)
+
+        return ScaleRotateFrame(
+            primaryScale = 1f,
+            primaryRotationDeg = rotation,
+            primaryAlpha = 1f,
+            primaryCornerRadiusPx = corner,
+            secondaryScale = 1f,
+            secondaryAlpha = 1f,
+            primaryOnTop = true,
+            primaryCenterX = centerX,
+            primaryCenterY = centerY,
+            primaryScaleX = lerp(scaleXStart, scaleXEnd, progress),
+            primaryScaleY = lerp(scaleYStart, scaleYEnd, progress),
+        )
+    }
+
+    /**
+     * A springy zoom/push: it slightly overshoots the destination before settling,
+     * while preserving the exact same source and destination geometry on reverse.
+     */
+    private fun computeIphoneFrame(
+        kind: TransitionKind,
+        fraction: Float,
+        fullBounds: BoundsRect?,
+        anchorBounds: BoundsRect?,
+    ): ScaleRotateFrame {
+        if (kind == TransitionKind.IGNORE || fullBounds == null || fullBounds.isEmpty) {
+            return identityFrame()
+        }
+
+        val opening = kind == TransitionKind.OPEN_APP || kind == TransitionKind.SWITCH_APP
+        val target = anchorBounds?.takeUnless { it.isEmpty }
+            ?: if (opening) bottomDrawerTarget(fullBounds) else homePortalTarget(fullBounds)
+        val pathProgress = easeOutCubic(fraction)
+        val springProgress = easeOutBack(fraction).coerceIn(0f, 1.08f)
+        val start = if (opening) target else fullBounds
+        val end = if (opening) fullBounds else target
+        val scaleXStart = (start.width / fullBounds.width).coerceIn(0.035f, 1f)
+        val scaleYStart = (start.height / fullBounds.height).coerceIn(0.035f, 1f)
+        val scaleXEnd = (end.width / fullBounds.width).coerceIn(0.035f, 1f)
+        val scaleYEnd = (end.height / fullBounds.height).coerceIn(0.035f, 1f)
+        val radius = minOf(target.width, target.height) * 0.48f
+        val corner = if (opening) lerp(radius, 0f, springProgress) else lerp(0f, radius, springProgress)
+
+        return ScaleRotateFrame(
+            primaryScale = 1f,
+            primaryRotationDeg = 0f,
+            primaryAlpha = 1f,
+            primaryCornerRadiusPx = corner,
+            secondaryScale = 1f,
+            secondaryAlpha = 1f,
+            primaryOnTop = true,
+            primaryCenterX = lerp(start.centerX, end.centerX, pathProgress),
+            primaryCenterY = lerp(start.centerY, end.centerY, pathProgress),
+            primaryScaleX = lerp(scaleXStart, scaleXEnd, springProgress),
+            primaryScaleY = lerp(scaleYStart, scaleYEnd, springProgress),
+        )
+    }
+
+    private fun computeClassicFrame(
+        kind: TransitionKind,
+        fraction: Float,
+        maxRotationDegrees: Float,
+        fullBounds: BoundsRect?,
+        anchorBounds: BoundsRect?,
+    ): ScaleRotateFrame {
+        val eased = easeOutCubic(fraction)
         val angle = maxRotationDegrees.coerceIn(0f, 720f)
         val hasAnchor = fullBounds != null && !fullBounds.isEmpty && anchorBounds != null && !anchorBounds.isEmpty
 
@@ -281,7 +459,7 @@ internal object AppTransitionPolicy {
                 }
                 val scale = lerp(minScale, 1.0f, eased)
                 val rotation = lerp(-angle, 0f, eased)
-                val alpha = ((t / 0.28f).coerceIn(0f, 1f)).let { a -> lerp(0.18f, 1.0f, a) }
+                val alpha = ((fraction / 0.28f).coerceIn(0f, 1f)).let { a -> lerp(0.18f, 1.0f, a) }
                 val cornerRadius = lerp(90f, 0f, eased)
                 val bgScale = lerp(1.0f, 0.90f, eased)
                 val bgAlpha = lerp(1.0f, 0.68f, eased)
@@ -308,7 +486,7 @@ internal object AppTransitionPolicy {
                 val scale = lerp(1.0f, minScale, eased)
                 val rotation = lerp(0f, angle, eased)
                 val fadeStart = if (hasAnchor) 0.62f else 0.52f
-                val fadeFraction = ((t - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
+                val fadeFraction = ((fraction - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
                 val alpha = lerp(1.0f, 0.0f, fadeFraction)
                 val cornerRadius = lerp(0f, 96f, eased)
                 val bgScale = lerp(0.90f, 1.0f, eased)
@@ -327,70 +505,25 @@ internal object AppTransitionPolicy {
                     primaryCenterY = cy,
                 )
             }
-            TransitionKind.IGNORE -> ScaleRotateFrame(
-                primaryScale = 1f,
-                primaryRotationDeg = 0f,
-                primaryAlpha = 1f,
-                primaryCornerRadiusPx = 0f,
-                secondaryScale = 1f,
-                secondaryAlpha = 1f,
-                primaryOnTop = true,
-            )
+            TransitionKind.IGNORE -> identityFrame()
         }
     }
 
-    private fun computeSeamlessMorphFrame(
-        kind: TransitionKind,
-        fraction: Float,
-        fullBounds: BoundsRect?,
-        anchorBounds: BoundsRect?,
-    ): ScaleRotateFrame {
-        if (kind == TransitionKind.IGNORE || fullBounds == null || fullBounds.isEmpty) {
-            return ScaleRotateFrame(
-                primaryScale = 1f,
-                primaryRotationDeg = 0f,
-                primaryAlpha = 1f,
-                primaryCornerRadiusPx = 0f,
-                secondaryScale = 1f,
-                secondaryAlpha = 1f,
-                primaryOnTop = true,
-            )
-        }
+    private fun identityFrame() = ScaleRotateFrame(
+        primaryScale = 1f,
+        primaryRotationDeg = 0f,
+        primaryAlpha = 1f,
+        primaryCornerRadiusPx = 0f,
+        secondaryScale = 1f,
+        secondaryAlpha = 1f,
+        primaryOnTop = true,
+    )
 
-        val t = easeOutCubic(fraction)
-        val opening = kind == TransitionKind.OPEN_APP || kind == TransitionKind.SWITCH_APP
-        val target = anchorBounds?.takeUnless { it.isEmpty }
-        val scaleXAtIcon = target?.let { (it.width / fullBounds.width).coerceIn(0.035f, 1f) } ?: 0.24f
-        val scaleYAtIcon = target?.let { (it.height / fullBounds.height).coerceIn(0.035f, 1f) } ?: 0.24f
-        val scaleX = if (opening) lerp(scaleXAtIcon, 1f, t) else lerp(1f, scaleXAtIcon, t)
-        val scaleY = if (opening) lerp(scaleYAtIcon, 1f, t) else lerp(1f, scaleYAtIcon, t)
-
-        val startX = if (opening) target?.centerX ?: fullBounds.centerX else fullBounds.centerX
-        val startY = if (opening) target?.centerY ?: fullBounds.centerY else fullBounds.centerY
-        val endX = if (opening) fullBounds.centerX else target?.centerX ?: fullBounds.centerX
-        val endY = if (opening) fullBounds.centerY else target?.centerY ?: fullBounds.centerY
-        val centerX = lerp(startX, endX, t)
-        val centerY = lerp(startY, endY, t)
-        val iconRadius = target?.let { minOf(it.width, it.height) * 0.48f } ?: 0f
-        val radius = if (opening) {
-            lerp(iconRadius, 0f, t)
-        } else {
-            lerp(0f, iconRadius, t)
-        }
-
-        return ScaleRotateFrame(
-            primaryScale = 1f,
-            primaryRotationDeg = 0f,
-            primaryAlpha = 1f,
-            primaryCornerRadiusPx = radius,
-            secondaryScale = 1f,
-            secondaryAlpha = 1f,
-            primaryOnTop = true,
-            primaryCenterX = centerX,
-            primaryCenterY = centerY,
-            primaryScaleX = scaleX,
-            primaryScaleY = scaleY,
-        )
+    private fun easeOutBack(fraction: Float): Float {
+        val t = fraction.coerceIn(0f, 1f)
+        val c1 = 1.70158f
+        val c3 = c1 + 1f
+        return 1f + c3 * (t - 1f).let { it * it * it } + c1 * (t - 1f).let { it * it }
     }
 
     fun computeScrubFrame(

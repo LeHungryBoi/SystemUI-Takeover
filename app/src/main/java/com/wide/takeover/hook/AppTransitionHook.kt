@@ -521,6 +521,7 @@ internal object AppTransitionHook {
                         previews = previewSurfaces,
                         kind = plan.kind,
                         fraction = 0f,
+                        cornerRadiusPx = initialFrame.primaryCornerRadiusPx,
                         reflection = reflection,
                     )
                     initialTx.apply()
@@ -586,6 +587,7 @@ internal object AppTransitionHook {
                                 previews = active.previewSurfaces,
                                 kind = plan.kind,
                                 fraction = fraction,
+                                cornerRadiusPx = frame.primaryCornerRadiusPx,
                                 reflection = reflection,
                             )
                             frameTx.apply()
@@ -730,6 +732,7 @@ internal object AppTransitionHook {
         previews: List<TransitionPreviewSurface>,
         kind: AppTransitionPolicy.TransitionKind,
         fraction: Float,
+        cornerRadiusPx: Float,
         reflection: TransitionReflection,
     ) {
         if (previews.isEmpty()) return
@@ -769,6 +772,7 @@ internal object AppTransitionHook {
                 preview.scaleY,
             )
             tx.setCrop(preview.control, Rect(0, 0, preview.bufferWidth, preview.bufferHeight))
+            reflection.txSetCornerRadius?.invoke(tx, preview.control, cornerRadiusPx)
             tx.setAlpha(preview.control, alpha)
         }
     }

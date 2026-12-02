@@ -713,9 +713,16 @@
     <string name="menu_app_transition_scale_rotate_off">接管 AOSP 应用打开与关闭窗口过渡动画</string>
     <string name="app_transition_sheet_title">应用窗口转场</string>
     <string name="app_transition_style_label">动画样式</string>
+    <string name="app_transition_style_default">默认</string>
+    <string name="app_transition_style_default_desc">从应用图标展开，融合已保存的任务快照，最后过渡到真实应用；图标不可见时使用独立的 Home Portal 动画。</string>
+    <string name="app_transition_style_windows_phone">Windows Phone</string>
+    <string name="app_transition_style_windows_phone_desc">类似动态磁贴的弧线飞入与轻微倾斜。</string>
+    <string name="app_transition_style_iphone">iPhone</string>
+    <string name="app_transition_style_iphone_desc">带有轻微回弹和干净收尾的弹簧缩放。</string>
     <string name="app_transition_style_classic">经典缩放与旋转</string>
+    <string name="app_transition_style_classic_desc">保留原本的旋转、缩放转场。</string>
     <string name="app_transition_style_morph">无缝图标形变</string>
-    <string name="app_transition_style_morph_desc">窗口保持连续可见，直接缩小到图标或应用抽屉出口</string>
+    <string name="app_transition_style_morph_desc">旧版设置，将自动迁移为默认样式。</string>
     <string name="app_transition_angle_label">旋转角度</string>
     <string name="app_transition_duration_label">动画时长</string>
     <string name="app_transition_angle_value">%d°</string>

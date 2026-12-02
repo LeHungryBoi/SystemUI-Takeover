@@ -472,7 +472,7 @@ internal object AppTransitionHook {
 
                     val iconPreviewLayers = if (hasLauncherIconOrigin && systemContext != null) {
                         val iconSidePx = anchorBounds?.takeUnless { it.isEmpty }
-                            ?.let { minOf(it.width(), it.height()).toFloat() }
+                            ?.let { minOf(it.width, it.height) }
                             ?: (minOf(primary.bounds.width(), primary.bounds.height()) * 0.12f)
                         TransitionPreviewSurface.fromAppIcon(
                             context = systemContext,
@@ -842,7 +842,6 @@ internal object AppTransitionHook {
             previews.forEach { preview ->
                 if (preview.control.isValid) {
                     tx.setVisibility(preview.control, false)
-                    tx.remove(preview.control)
                 }
             }
             tx.apply()

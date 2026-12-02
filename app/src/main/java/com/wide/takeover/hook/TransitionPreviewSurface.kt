@@ -80,10 +80,12 @@ internal class TransitionPreviewSurface private constructor(
                 BitmapFactory.decodeByteArray(encodedBytes, 0, encodedBytes.size)
             }.getOrNull() ?: return null
             return try {
-                create(parent, taskWidth, taskHeight, ImageKind.TASK_SNAPSHOT) { canvas, width, height ->
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                    canvas.drawBitmap(bitmap, null, Rect(0, 0, width, height), paint)
-                }
+                runCatching {
+                    create(parent, taskWidth, taskHeight, ImageKind.TASK_SNAPSHOT) { canvas, width, height ->
+                        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                        canvas.drawBitmap(bitmap, null, Rect(0, 0, width, height), paint)
+                    }
+                }.getOrNull()
             } finally {
                 runCatching { bitmap.recycle() }
             }

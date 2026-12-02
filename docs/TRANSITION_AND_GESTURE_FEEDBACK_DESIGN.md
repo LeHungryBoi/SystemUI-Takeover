@@ -1,6 +1,13 @@
 # Transition and gesture-feedback design contract
 
-This document defines the intended motion and gesture-feedback language for Takeover. It is a behavioral contract, not a claim that every transition described here is already implemented.
+This document defines the motion and gesture-feedback language for Takeover. The App ↔ Launcher application-window presets below are now wired into the runtime. The separate Launcher ↔ Recents and App ↔ Recents choreography, plus gesture feedback, remain target contracts until their own runtime paths are connected.
+
+## Implementation status
+
+- **Implemented:** Default, Windows Phone, iPhone, and Classic app-window presets; launcher-icon and cached-task-snapshot preview surfaces; reverse close to a visible icon; curved Home Portal fallback when no visible icon is available.
+- **Snapshot fallback:** the snapshot preview is blended only when a cached task snapshot exists. When there is no cached snapshot (for example, a first-ever cold launch), Default still expands from the icon directly into the live app surface.
+- **Not yet wired to these presets:** Launcher ↔ Recents and App ↔ Recents route-specific choreography. Those routes are deliberately separate from app-window open/close and are specified later in this document.
+- **Not yet implemented:** the animated gesture-recognition overlay and edge long-swipe gesture described below.
 
 ## Motion system: presets are not routes
 
@@ -18,8 +25,8 @@ The selected preset controls the shared motion character, timing, easing, and su
 ### Opening an app
 
 1. Start from the actual launcher icon bounds, not the center of the screen.
-2. Expand the icon's rounded shape and image into the app's full window bounds.
-3. Blend the icon artwork into the captured app snapshot as the window grows. The snapshot gradually resolves into the live app surface; avoid a hard frame swap or a blank/faded interval.
+2. Expand the icon's rounded image into the app's full window bounds using a child surface attached to the app transition leash.
+3. When a cached task snapshot exists, blend it over the expanding app surface after the icon begins to recede; then remove the preview so the live app surface is revealed. If there is no cached snapshot, blend directly from the icon into the live app surface.
 4. Finish with the real app window at full size and full opacity.
 
 The icon-to-snapshot blend is a real part of the transition. A pure geometric scale of an opaque live window is not equivalent.
@@ -28,7 +35,7 @@ The icon-to-snapshot blend is a real part of the transition. A pure geometric sc
 
 - Reverse the same path and target the app icon's current, visible launcher bounds.
 - Never use stale bounds from a page or drawer that is no longer visible.
-- If the app icon is not visible on the current launcher page, use a distinct **Home Portal** route: the app surface follows a short curved path toward the dock/home-indicator area, contracts into a compact luminous portal, and resolves into the launcher with a small spatial ripple. This route must not pretend to target an off-screen icon and must not simply fade away.
+- If the app icon is not visible on the current launcher page, use a distinct **Home Portal** route: the app surface follows a short curved path toward an in-screen destination near the dock/home-indicator area, then contracts while remaining opaque. This route must not pretend to target an off-screen icon and must not simply fade away.
 
 ## Recents transitions are four distinct directions
 

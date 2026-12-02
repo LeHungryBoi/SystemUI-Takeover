@@ -1,7 +1,6 @@
 package com.wide.takeover.hook
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -9,9 +8,9 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.Rect
-import android.graphics.drawable.Drawable
 import android.view.Surface
 import android.view.SurfaceControl
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A one-shot image layer attached to an app transition leash.
@@ -40,6 +39,7 @@ internal class TransitionPreviewSurface private constructor(
 
     private var localBoundsWidth: Float = bufferWidth.toFloat()
     private var localBoundsHeight: Float = bufferHeight.toFloat()
+    private val released = AtomicBoolean(false)
 
     fun setLocalBounds(width: Int, height: Int) {
         localBoundsWidth = width.toFloat().coerceAtLeast(1f)
@@ -47,6 +47,7 @@ internal class TransitionPreviewSurface private constructor(
     }
 
     fun release() {
+        if (!released.compareAndSet(false, true)) return
         runCatching { producer.release() }
         runCatching { control.release() }
     }

@@ -53,7 +53,10 @@ object AppConfig {
     const val APP_TRANSITION_ROTATION_DEGREES = "app_transition_rotation_degrees"
     const val APP_TRANSITION_DURATION_MS = "app_transition_duration_ms"
     const val APP_TRANSITION_STYLE = "app_transition_style"
+    const val APP_TRANSITION_STYLE_DEFAULT = "default"
     const val APP_TRANSITION_STYLE_CLASSIC = "classic"
+    const val APP_TRANSITION_STYLE_WINDOWS_PHONE = "windows_phone"
+    const val APP_TRANSITION_STYLE_IPHONE = "iphone"
     const val APP_TRANSITION_STYLE_SEAMLESS_MORPH = "seamless_morph"
     const val APP_TRANSITION_ROTATION_DEFAULT = 45f
     const val APP_TRANSITION_DURATION_DEFAULT_MS = 380L

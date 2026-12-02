@@ -462,6 +462,7 @@ internal object AppTransitionHook {
 
         animHandler.post {
             val previewSurfaces = mutableListOf<TransitionPreviewSurface>()
+            var registeredAnimation: ActiveAnimation? = null
             runCatching {
                 val matrix = Matrix()
                 val float9 = FloatArray(9)
@@ -537,6 +538,7 @@ internal object AppTransitionHook {
                     watchdog = watchdog,
                     previewSurfaces = previewSurfaces.toList(),
                 )
+                registeredAnimation = active
                 activeAnimations.put(token, active)?.let { previous ->
                     previous.cancelled = true
                     previous.finished = true
@@ -604,11 +606,15 @@ internal object AppTransitionHook {
                 XposedBridge.log("$TAG: AppTransitionHook animation error: ${t.javaClass.simpleName}: ${t.message}")
                 runCatching { startTx?.apply() }
                 runCatching { startTx?.close() }
-                if (activeAnimations.containsKey(token)) {
-                    completeActiveAnimation(token)
-                } else {
-                    releasePreviewSurfaces(previewSurfaces)
-                    invokeFinishCallback(finishCallback, reflection.finishOnFinished)
+                val registered = registeredAnimation
+                when {
+                    registered == null -> {
+                        releasePreviewSurfaces(previewSurfaces)
+                        invokeFinishCallback(finishCallback, reflection.finishOnFinished)
+                    }
+                    activeAnimations[token] === registered -> completeActiveAnimation(token)
+                    // A replacement or cancellation already owns cleanup and the finish callback.
+                    else -> Unit
                 }
             }
         }

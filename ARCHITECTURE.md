@@ -46,9 +46,11 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
 
 ## App-window transitions
 
-- The existing Classic Scale & Rotate mode remains the default and remains selectable.
-- The opt-in Seamless Icon Morph mode keeps the app leash fully opaque and unrotated for the entire animation. It continuously interpolates the window center and independent X/Y scale to the currently visible app icon bounds. If no visible icon bounds exist, the close target is below the display edge (the app-drawer entry direction) rather than a fade-out.
-- This is a geometric leash morph, not a cross-fade between two independent images.
+- `AppTransitionPolicy` owns four selectable presets: **Default**, **Windows Phone**, **iPhone**, and **Classic**. Default is used when no preference is saved. The legacy `seamless_morph` preference resolves to Default.
+- **Default** opens from the live visible launcher icon bounds into the full app leash bounds. `TransitionPreviewSurface` creates short-lived child buffer surfaces under the app leash: the actual app icon is visible at the start, a cached `TaskSnapshotCacheStore` image is blended over the expanding surface when one is available, and the live app leash takes over at the end. The icon and snapshot are overlays, not a replacement for the live app window.
+- Closing reverses toward the currently visible icon bounds. If no valid visible icon exists, Default uses the in-screen curved **Home Portal** destination; it never targets an off-screen or stale icon and does not fade the app away.
+- **Windows Phone** uses a curved tile-like trajectory and a restrained tilt. **iPhone** uses a spring/overshoot zoom. **Classic** retains the original scale-and-rotation behavior and exposes the rotation-angle setting.
+- Preview surfaces are rendered at a bounded buffer resolution, inherit the app leash transform, and are removed on completion, cancellation, replacement, or failure. Snapshot data is read from the existing bounded in-memory task snapshot cache.
 
 ## Grid Recents entrance
 

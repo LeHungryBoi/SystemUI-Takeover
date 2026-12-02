@@ -37,7 +37,7 @@ Takeover (`com.wide.takeover`) is an LSPosed/Xposed gesture launcher built on Ed
 
 See [docs/LAUNCHER_LAYOUT_DESIGN.md](docs/LAUNCHER_LAYOUT_DESIGN.md) for the concise launcher layout, backup, overreach, and fit-page motion contract.
 
-The target launcher edit-mode, folder-grid, page-management, and drawer interaction contract is specified in [docs/LAUNCHER_LAYOUT_DESIGN.md](docs/LAUNCHER_LAYOUT_DESIGN.md). Transition routes, animation presets, Recents motion, and gesture feedback are specified in [docs/TRANSITION_AND_GESTURE_FEEDBACK_DESIGN.md](docs/TRANSITION_AND_GESTURE_FEEDBACK_DESIGN.md); these are target contracts until their runtime modules are implemented.
+The target launcher edit-mode, folder-grid, page-management, and drawer interaction contract is specified in [docs/LAUNCHER_LAYOUT_DESIGN.md](docs/LAUNCHER_LAYOUT_DESIGN.md). App-window animation presets are implemented as described in [docs/TRANSITION_AND_GESTURE_FEEDBACK_DESIGN.md](docs/TRANSITION_AND_GESTURE_FEEDBACK_DESIGN.md). The separate Launcher ↔ Recents and App ↔ Recents motion paths, plus gesture feedback and edge long-swipe, remain target contracts.
 
 - The Home activity owns one stable full-screen scene. Its app-owned wallpaper surface is the fixed bottom layer; the Android system wallpaper is not requested. Workspace controls and icons are a separate foreground content layer and are the only launcher elements scaled/dimmed during the transition to Recents.
 - The workspace has three pages by default, all empty unless a package is explicitly pinned. Installed apps remain in the app drawer; long-pressing and dragging an app upward pins it to the current workspace page. No default app dock is auto-populated.

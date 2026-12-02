@@ -24,12 +24,13 @@ The selected preset controls the shared motion character, timing, easing, and su
 
 ### Opening an app
 
-1. Start from the actual launcher icon bounds, not the center of the screen.
-2. Expand the icon's rounded image into the app's full window bounds using a child surface attached to the app transition leash.
-3. When a cached task snapshot exists, blend it over the expanding app surface after the icon begins to recede; then remove the preview so the live app surface is revealed. If there is no cached snapshot, blend directly from the icon into the live app surface.
-4. Finish with the real app window at full size and full opacity.
+1. Start from the actual, visible launcher icon bounds. The app's outer shell begins with the same adaptive-icon mask and a single continuous rounded edge; it must not look like a full-screen bitmap of the icon being stretched.
+2. Treat the outer shell and the two adaptive-icon layers as separate pieces of geometry. The background layer expands with the shell into the app window. The foreground/logo is rendered on its own centered square surface and scales uniformly in display space, compensating for the app leash's non-uniform X/Y scale. It may grow slightly, then recede; it must never become a tall or wide distorted logo.
+3. When a cached task snapshot exists, reveal it inside the expanding shell, between the background and foreground layers. The foreground fades away over it, and the snapshot then blends into the live app window. If no snapshot exists, the background and foreground blend directly into the live app surface without a blank frame.
+4. Keep the shell edge and clipping continuous across the background, snapshot, and live window. Morph the rounded icon boundary smoothly into the full app bounds; do not introduce a second outline, mismatched corner radius, or visible layer seam.
+5. Finish with the real app window at full size and full opacity.
 
-The icon-to-snapshot blend is a real part of the transition. A pure geometric scale of an opaque live window is not equivalent.
+Use Android's `AdaptiveIconDrawable` background, foreground, and device mask when available. For legacy icons, render the icon as a centered square layer and preserve its aspect ratio. The full icon must never be stretched as one portrait/landscape image across the app leash.
 
 ### Closing an app to its launcher icon
 

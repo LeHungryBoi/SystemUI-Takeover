@@ -285,7 +285,7 @@ internal object AppTransitionPolicy {
         maxRotationDegrees: Float,
         fullBounds: BoundsRect?,
         anchorBounds: BoundsRect?,
-        style: TransitionStyle = TransitionStyle.CLASSIC,
+        style: TransitionStyle = TransitionStyle.DEFAULT,
     ): ScaleRotateFrame {
         val fraction = rawFraction.coerceIn(0f, 1f)
         return when (style) {

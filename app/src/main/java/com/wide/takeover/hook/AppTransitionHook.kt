@@ -470,6 +470,27 @@ internal object AppTransitionHook {
                 if (transitionStyle != AppTransitionPolicy.TransitionStyle.CLASSIC) {
                     val systemContext = if (hasLauncherIconOrigin) resolveSystemContext() else null
 
+                    val iconPreviewLayers = if (hasLauncherIconOrigin && systemContext != null) {
+                        val iconSidePx = anchorBounds?.takeUnless { it.isEmpty }
+                            ?.let { minOf(it.width(), it.height()).toFloat() }
+                            ?: (minOf(primary.bounds.width(), primary.bounds.height()) * 0.12f)
+                        TransitionPreviewSurface.fromAppIcon(
+                            context = systemContext,
+                            parent = primary.leash,
+                            packageName = primary.packageName,
+                            taskWidth = primary.bounds.width(),
+                            taskHeight = primary.bounds.height(),
+                            iconSidePx = iconSidePx,
+                        )
+                    } else {
+                        emptyList()
+                    }
+
+                    // Keep one continuous order: icon background, cached app image, icon glyph.
+                    iconPreviewLayers
+                        .filter { it.imageKind == TransitionPreviewSurface.ImageKind.ICON_BACKGROUND }
+                        .forEach(previewSurfaces::add)
+
                     if (transitionIsOpening) {
                         val cachedSnapshot = TaskSnapshotCacheStore.shared.get(primary.taskId)?.encoded?.bytes
                         if (cachedSnapshot != null) {
@@ -482,15 +503,9 @@ internal object AppTransitionHook {
                         }
                     }
 
-                    if (hasLauncherIconOrigin && systemContext != null) {
-                        TransitionPreviewSurface.fromAppIcon(
-                            context = systemContext,
-                            parent = primary.leash,
-                            packageName = primary.packageName,
-                            taskWidth = primary.bounds.width(),
-                            taskHeight = primary.bounds.height(),
-                        )?.let(previewSurfaces::add)
-                    }
+                    iconPreviewLayers
+                        .filter { it.imageKind != TransitionPreviewSurface.ImageKind.ICON_BACKGROUND }
+                        .forEach(previewSurfaces::add)
                 }
 
                 val initialTx = startTx ?: SurfaceControl.Transaction()
@@ -521,7 +536,7 @@ internal object AppTransitionHook {
                         previews = previewSurfaces,
                         kind = plan.kind,
                         fraction = 0f,
-                        cornerRadiusPx = initialFrame.primaryCornerRadiusPx,
+                        frame = initialFrame,
                         reflection = reflection,
                     )
                     initialTx.apply()
@@ -587,7 +602,7 @@ internal object AppTransitionHook {
                                 previews = active.previewSurfaces,
                                 kind = plan.kind,
                                 fraction = fraction,
-                                cornerRadiusPx = frame.primaryCornerRadiusPx,
+                                frame = frame,
                                 reflection = reflection,
                             )
                             frameTx.apply()
@@ -732,37 +747,67 @@ internal object AppTransitionHook {
         previews: List<TransitionPreviewSurface>,
         kind: AppTransitionPolicy.TransitionKind,
         fraction: Float,
-        cornerRadiusPx: Float,
+        frame: AppTransitionPolicy.ScaleRotateFrame,
         reflection: TransitionReflection,
     ) {
         if (previews.isEmpty()) return
         val opening =
             kind == AppTransitionPolicy.TransitionKind.OPEN_APP ||
                 kind == AppTransitionPolicy.TransitionKind.SWITCH_APP
+        val parentScaleX = (frame.primaryScaleX ?: frame.primaryScale).coerceAtLeast(0.001f)
+        val parentScaleY = (frame.primaryScaleY ?: frame.primaryScale).coerceAtLeast(0.001f)
+        val foregroundGrowth = smoothRamp(fraction / 0.48f)
 
         previews.forEachIndexed { index, preview ->
             if (!preview.control.isValid) return@forEachIndexed
+
             val alpha = when (preview.imageKind) {
-                TransitionPreviewSurface.ImageKind.APP_ICON -> {
+                TransitionPreviewSurface.ImageKind.ICON_BACKGROUND -> {
                     if (opening) {
-                        1f - smoothRamp((fraction - 0.06f) / 0.38f)
+                        1f - smoothRamp((fraction - 0.20f) / 0.34f)
                     } else {
-                        smoothRamp((fraction - 0.46f) / 0.54f)
+                        smoothRamp((fraction - 0.34f) / 0.60f)
+                    }
+                }
+                TransitionPreviewSurface.ImageKind.ICON_FOREGROUND,
+                TransitionPreviewSurface.ImageKind.LEGACY_ICON -> {
+                    if (opening) {
+                        1f - smoothRamp((fraction - 0.12f) / 0.38f)
+                    } else {
+                        smoothRamp((fraction - 0.44f) / 0.54f)
                     }
                 }
                 TransitionPreviewSurface.ImageKind.TASK_SNAPSHOT -> {
                     if (opening) {
-                        smoothRamp((fraction - 0.13f) / 0.22f) *
-                            (1f - smoothRamp((fraction - 0.56f) / 0.23f))
+                        smoothRamp((fraction - 0.14f) / 0.28f) *
+                            (1f - smoothRamp((fraction - 0.65f) / 0.29f))
                     } else {
                         0f
                     }
                 }
             }.coerceIn(0f, 1f)
 
+            if (
+                preview.imageKind == TransitionPreviewSurface.ImageKind.ICON_FOREGROUND ||
+                preview.imageKind == TransitionPreviewSurface.ImageKind.LEGACY_ICON
+            ) {
+                val glyphScale = if (opening) {
+                    1f + 0.28f * foregroundGrowth
+                } else {
+                    1.28f - 0.28f * smoothRamp(fraction)
+                }
+                preview.setForegroundScreenSize(
+                    screenSizePx = preview.iconSidePx * glyphScale,
+                    parentScaleX = parentScaleX,
+                    parentScaleY = parentScaleY,
+                )
+            } else {
+                preview.resetToTaskBounds()
+            }
+
             tx.setVisibility(preview.control, alpha > 0.001f)
             tx.setLayer(preview.control, 900 + index)
-            tx.setPosition(preview.control, 0f, 0f)
+            tx.setPosition(preview.control, preview.positionX, preview.positionY)
             reflection.txSetMatrix?.invoke(
                 tx,
                 preview.control,
@@ -772,6 +817,14 @@ internal object AppTransitionHook {
                 preview.scaleY,
             )
             tx.setCrop(preview.control, Rect(0, 0, preview.bufferWidth, preview.bufferHeight))
+
+            // Adaptive layers carry Android's exact icon-mask path in their buffers. Snapshot
+            // and legacy-icon surfaces use the same animated rounded shell as the app leash.
+            val cornerRadiusPx = when (preview.imageKind) {
+                TransitionPreviewSurface.ImageKind.TASK_SNAPSHOT,
+                TransitionPreviewSurface.ImageKind.LEGACY_ICON -> frame.primaryCornerRadiusPx
+                else -> 0f
+            }
             reflection.txSetCornerRadius?.invoke(tx, preview.control, cornerRadiusPx)
             tx.setAlpha(preview.control, alpha)
         }

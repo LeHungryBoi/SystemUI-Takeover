@@ -97,6 +97,12 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val searchPendingToast = stringResource(R.string.compose_search_pending_toast)
+    val appTransitionStyleName = when (state.appTransitionStyle) {
+        "windows_phone" -> stringResource(R.string.app_transition_style_windows_phone)
+        "iphone" -> stringResource(R.string.app_transition_style_iphone)
+        "classic" -> stringResource(R.string.app_transition_style_classic)
+        else -> stringResource(R.string.app_transition_style_default)
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -423,15 +429,11 @@ private fun AdvancedSettings(state: HomeUiState, callbacks: HomeCallbacks) {
         EdgeXRow(
             title = stringResource(R.string.menu_app_transition_scale_rotate),
             subtitle = if (state.appTransitionScaleRotate) {
-                if (state.appTransitionStyle == "seamless_morph") {
-                    stringResource(R.string.menu_app_transition_morph_summary, state.appTransitionDurationMs)
-                } else {
-                    stringResource(
-                        R.string.menu_app_transition_scale_rotate_summary,
-                        state.appTransitionAngleDeg,
-                        state.appTransitionDurationMs,
-                    )
-                }
+                stringResource(
+                    R.string.menu_app_transition_style_summary,
+                    appTransitionStyleName,
+                    state.appTransitionDurationMs,
+                )
             } else {
                 stringResource(R.string.menu_app_transition_scale_rotate_off)
             },
@@ -481,51 +483,58 @@ private fun AppTransitionParamsSheet(
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
         )
+        val styleOptions = listOf(
+            Triple("default", R.string.app_transition_style_default, R.string.app_transition_style_default_desc),
+            Triple("windows_phone", R.string.app_transition_style_windows_phone, R.string.app_transition_style_windows_phone_desc),
+            Triple("iphone", R.string.app_transition_style_iphone, R.string.app_transition_style_iphone_desc),
+            Triple("classic", R.string.app_transition_style_classic, R.string.app_transition_style_classic_desc),
+        )
         EdgeXListGroup {
-            EdgeXRow(
-                title = stringResource(R.string.app_transition_style_classic),
-                onClick = { onSelectStyle("classic") },
-            ) {
-                if (selectedStyle != "seamless_morph") {
-                    EdgeXIcon(EdgeXIcons.Check, contentDescription = null, tint = LocalEdgeXColors.current.accent)
+            styleOptions.forEachIndexed { index, option ->
+                val (value, titleRes, descriptionRes) = option
+                EdgeXRow(
+                    title = stringResource(titleRes),
+                    subtitle = stringResource(descriptionRes),
+                    onClick = { onSelectStyle(value) },
+                ) {
+                    val selected = selectedStyle == value ||
+                        (value == "default" && selectedStyle == "seamless_morph")
+                    if (selected) {
+                        EdgeXIcon(EdgeXIcons.Check, contentDescription = null, tint = LocalEdgeXColors.current.accent)
+                    }
                 }
-            }
-            EdgeXDivider()
-            EdgeXRow(
-                title = stringResource(R.string.app_transition_style_morph),
-                subtitle = stringResource(R.string.app_transition_style_morph_desc),
-                onClick = { onSelectStyle("seamless_morph") },
-            ) {
-                if (selectedStyle == "seamless_morph") {
-                    EdgeXIcon(EdgeXIcons.Check, contentDescription = null, tint = LocalEdgeXColors.current.accent)
+                if (index != styleOptions.lastIndex) {
+                    EdgeXDivider()
                 }
             }
         }
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = stringResource(R.string.app_transition_angle_label),
-            color = LocalEdgeXColors.current.onSurfaceDim,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-        )
-        EdgeXListGroup {
-            angleOptions.forEachIndexed { index, angle ->
-                EdgeXRow(
-                    title = stringResource(R.string.app_transition_angle_value, angle),
-                    icon = EdgeXIcons.CustomRecents,
-                    onClick = { onSelectAngle(angle) },
-                ) {
-                    if (angle == selectedAngleDeg) {
-                        EdgeXIcon(
-                            EdgeXIcons.Check,
-                            contentDescription = null,
-                            tint = LocalEdgeXColors.current.accent,
-                        )
+        if (selectedStyle == "classic") {
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.app_transition_angle_label),
+                color = LocalEdgeXColors.current.onSurfaceDim,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            )
+            EdgeXListGroup {
+                angleOptions.forEachIndexed { index, angle ->
+                    EdgeXRow(
+                        title = stringResource(R.string.app_transition_angle_value, angle),
+                        icon = EdgeXIcons.CustomRecents,
+                        onClick = { onSelectAngle(angle) },
+                    ) {
+                        if (angle == selectedAngleDeg) {
+                            EdgeXIcon(
+                                EdgeXIcons.Check,
+                                contentDescription = null,
+                                tint = LocalEdgeXColors.current.accent,
+                            )
+                        }
                     }
-                }
-                if (index != angleOptions.lastIndex) {
-                    EdgeXDivider()
+                    if (index != angleOptions.lastIndex) {
+                        EdgeXDivider()
+                    }
                 }
             }
         }

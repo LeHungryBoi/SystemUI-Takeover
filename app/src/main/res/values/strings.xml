@@ -714,9 +714,16 @@
     <string name="menu_app_transition_scale_rotate_off">Override AOSP open/close window animations</string>
     <string name="app_transition_sheet_title">App Window Transition</string>
     <string name="app_transition_style_label">Animation style</string>
+    <string name="app_transition_style_default">Default</string>
+    <string name="app_transition_style_default_desc">Grow from the app icon, blend through its saved snapshot, then reveal the live app. Uses a Home Portal when the icon is not visible.</string>
+    <string name="app_transition_style_windows_phone">Windows Phone</string>
+    <string name="app_transition_style_windows_phone_desc">A tile-like curved flight with a restrained tilt.</string>
+    <string name="app_transition_style_iphone">iPhone</string>
+    <string name="app_transition_style_iphone_desc">A springy zoom with a subtle overshoot and a clean settle.</string>
     <string name="app_transition_style_classic">Classic scale &amp; rotate</string>
+    <string name="app_transition_style_classic_desc">The original spinning scale-and-rotate transition.</string>
     <string name="app_transition_style_morph">Seamless icon morph</string>
-    <string name="app_transition_style_morph_desc">The window stays visible and moves directly into its icon or the app drawer</string>
+    <string name="app_transition_style_morph_desc">Legacy setting. Migrated to Default.</string>
     <string name="app_transition_angle_label">Rotation Angle</string>
     <string name="app_transition_duration_label">Duration</string>
     <string name="app_transition_angle_value">%d°</string>

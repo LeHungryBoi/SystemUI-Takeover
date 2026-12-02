@@ -224,12 +224,12 @@ class AppTransitionPolicyTest {
     @Test
     fun transitionStyleDefaultsToClassicAndCanSelectSeamlessMorph() {
         val empty: (String, String) -> String = { _, def -> def }
-        assertEquals(AppTransitionPolicy.TransitionStyle.CLASSIC, AppTransitionPolicy.resolveStyle(empty))
+        assertEquals(AppTransitionPolicy.TransitionStyle.DEFAULT, AppTransitionPolicy.resolveStyle(empty))
 
         val morph: (String, String) -> String = { key, def ->
             if (key == AppConfig.APP_TRANSITION_STYLE) AppConfig.APP_TRANSITION_STYLE_SEAMLESS_MORPH else def
         }
-        assertEquals(AppTransitionPolicy.TransitionStyle.SEAMLESS_MORPH, AppTransitionPolicy.resolveStyle(morph))
+        assertEquals(AppTransitionPolicy.TransitionStyle.DEFAULT, AppTransitionPolicy.resolveStyle(morph))
     }
 
     @Test
@@ -281,23 +281,58 @@ class AppTransitionPolicyTest {
     }
 
     @Test
-    fun seamlessMorphWithoutVisibleIconMovesBelowScreenIntoDrawer() {
+    fun defaultWithoutVisibleIconUsesAnInScreenHomePortalWithoutFadingAway() {
         val full = AppTransitionPolicy.BoundsRect(0f, 0f, 1080f, 2400f)
-        val drawerTarget = AppTransitionPolicy.bottomDrawerTarget(full)
-        assertTrue(drawerTarget.top > full.bottom)
-        assertTrue(drawerTarget.centerY > full.bottom)
+        val portal = AppTransitionPolicy.homePortalTarget(full)
+        assertTrue(portal.top < full.bottom)
+        assertTrue(portal.centerY < full.bottom)
 
         val closeEnd = AppTransitionPolicy.computeFrame(
             kind = AppTransitionPolicy.TransitionKind.CLOSE_APP,
             rawFraction = 1f,
             maxRotationDegrees = 0f,
             fullBounds = full,
-            anchorBounds = drawerTarget,
-            style = AppTransitionPolicy.TransitionStyle.SEAMLESS_MORPH,
+            anchorBounds = null,
+            style = AppTransitionPolicy.TransitionStyle.DEFAULT,
         )
-        assertEquals(drawerTarget.centerX, closeEnd.primaryCenterX, 0.01f)
-        assertEquals(drawerTarget.centerY, closeEnd.primaryCenterY, 0.01f)
-        assertEquals(1f, closeEnd.primaryAlpha, 0.001f)
+        assertEquals(portal.centerX, closeEnd.primaryCenterX, 0.01f)
+        assertEquals(portal.centerY, closeEnd.primaryCenterY, 0.01f)
+        assertTrue(closeEnd.primaryScaleX!! < 0.2f)
+        assertTrue(closeEnd.primaryAlpha >= 0.99f)
+    }
+
+    @Test
+    fun allNamedTransitionPresetsResolveAndProduceDistinctMotion() {
+        val full = AppTransitionPolicy.BoundsRect(0f, 0f, 1080f, 2400f)
+        val icon = AppTransitionPolicy.BoundsRect(120f, 1740f, 300f, 1920f)
+        val select: (String) -> (String, String) -> String = { style ->
+            { key, default -> if (key == AppConfig.APP_TRANSITION_STYLE) style else default }
+        }
+        assertEquals(
+            AppTransitionPolicy.TransitionStyle.WINDOWS_PHONE,
+            AppTransitionPolicy.resolveStyle(select(AppConfig.APP_TRANSITION_STYLE_WINDOWS_PHONE)),
+        )
+        assertEquals(
+            AppTransitionPolicy.TransitionStyle.IPHONE,
+            AppTransitionPolicy.resolveStyle(select(AppConfig.APP_TRANSITION_STYLE_IPHONE)),
+        )
+
+        val defaultFrame = AppTransitionPolicy.computeFrame(
+            AppTransitionPolicy.TransitionKind.OPEN_APP, 0.45f, 45f, full, icon,
+            AppTransitionPolicy.TransitionStyle.DEFAULT,
+        )
+        val windowsFrame = AppTransitionPolicy.computeFrame(
+            AppTransitionPolicy.TransitionKind.OPEN_APP, 0.45f, 45f, full, icon,
+            AppTransitionPolicy.TransitionStyle.WINDOWS_PHONE,
+        )
+        val iphoneFrame = AppTransitionPolicy.computeFrame(
+            AppTransitionPolicy.TransitionKind.OPEN_APP, 0.45f, 45f, full, icon,
+            AppTransitionPolicy.TransitionStyle.IPHONE,
+        )
+        assertTrue(defaultFrame.primaryRotationDeg == 0f)
+        assertTrue(windowsFrame.primaryRotationDeg != 0f)
+        assertTrue(iphoneFrame.primaryRotationDeg == 0f)
+        assertTrue(iphoneFrame.primaryScaleX!! > defaultFrame.primaryScaleX!!)
     }
 
     @Test

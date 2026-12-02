@@ -1,6 +1,7 @@
 package com.wide.takeover.hook
 
 import android.app.ActivityManager
+import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Matrix
@@ -87,6 +88,7 @@ internal object AppTransitionHook {
         val finishCallback: Any?,
         val finishMethod: Method,
         val watchdog: Runnable,
+        val previewSurfaces: List<TransitionPreviewSurface>,
         @Volatile var cancelled: Boolean = false,
         @Volatile var finished: Boolean = false,
     ) {
@@ -443,18 +445,50 @@ internal object AppTransitionHook {
                     ?: TransitionOriginRegistry.getIconBounds(primary.packageName)
             AppTransitionPolicy.TransitionKind.CLOSE_APP ->
                 TransitionOriginRegistry.getIconBounds(primary.packageName)
-                    ?: if (transitionStyle == AppTransitionPolicy.TransitionStyle.SEAMLESS_MORPH) {
-                        AppTransitionPolicy.bottomDrawerTarget(fullBounds)
-                    } else {
-                        null
-                    }
             AppTransitionPolicy.TransitionKind.IGNORE -> null
         }
 
         animHandler.post {
+            val previewSurfaces = mutableListOf<TransitionPreviewSurface>()
             runCatching {
                 val matrix = Matrix()
                 val float9 = FloatArray(9)
+                val transitionIsOpening =
+                    plan.kind == AppTransitionPolicy.TransitionKind.OPEN_APP ||
+                        plan.kind == AppTransitionPolicy.TransitionKind.SWITCH_APP
+                val hasVisibleIconAnchor =
+                    anchorBounds != null &&
+                        TransitionOriginRegistry.getIconBounds(primary.packageName) == anchorBounds
+
+                if (transitionStyle != AppTransitionPolicy.TransitionStyle.CLASSIC) {
+                    val systemContext = if (transitionIsOpening || hasVisibleIconAnchor) {
+                        resolveSystemContext()
+                    } else {
+                        null
+                    }
+
+                    if (transitionIsOpening) {
+                        val cachedSnapshot = TaskSnapshotCacheStore.shared.get(primary.taskId)?.encoded?.bytes
+                        if (cachedSnapshot != null) {
+                            TransitionPreviewSurface.fromTaskSnapshot(
+                                parent = primary.leash,
+                                encodedBytes = cachedSnapshot,
+                                taskWidth = primary.bounds.width(),
+                                taskHeight = primary.bounds.height(),
+                            )?.let(previewSurfaces::add)
+                        }
+                    }
+
+                    if (hasVisibleIconAnchor && systemContext != null) {
+                        TransitionPreviewSurface.fromAppIcon(
+                            context = systemContext,
+                            parent = primary.leash,
+                            packageName = primary.packageName,
+                            taskWidth = primary.bounds.width(),
+                            taskHeight = primary.bounds.height(),
+                        )?.let(previewSurfaces::add)
+                    }
+                }
 
                 val initialTx = startTx ?: SurfaceControl.Transaction()
                 try {
@@ -479,6 +513,13 @@ internal object AppTransitionHook {
                         float9 = float9,
                         reflection = reflection,
                     )
+                    applyPreviewSurfaces(
+                        tx = initialTx,
+                        previews = previewSurfaces,
+                        kind = plan.kind,
+                        fraction = 0f,
+                        reflection = reflection,
+                    )
                     initialTx.apply()
                 } finally {
                     runCatching { initialTx.close() }
@@ -492,6 +533,7 @@ internal object AppTransitionHook {
                     finishCallback = finishCallback,
                     finishMethod = reflection.finishOnFinished,
                     watchdog = watchdog,
+                    previewSurfaces = previewSurfaces.toList(),
                 )
                 activeAnimations.put(token, active)?.let { previous ->
                     previous.cancelled = true
@@ -529,6 +571,13 @@ internal object AppTransitionHook {
                                 float9 = float9,
                                 reflection = reflection,
                             )
+                            applyPreviewSurfaces(
+                                tx = frameTx,
+                                previews = active.previewSurfaces,
+                                kind = plan.kind,
+                                fraction = fraction,
+                                reflection = reflection,
+                            )
                             frameTx.apply()
                         } finally {
                             runCatching { frameTx.close() }
@@ -547,6 +596,7 @@ internal object AppTransitionHook {
                 XposedBridge.log("$TAG: AppTransitionHook animation error: ${t.javaClass.simpleName}: ${t.message}")
                 runCatching { startTx?.apply() }
                 runCatching { startTx?.close() }
+                releasePreviewSurfaces(previewSurfaces)
                 completeActiveAnimation(token)
                 invokeFinishCallback(finishCallback, reflection.finishOnFinished)
             }
@@ -651,6 +701,85 @@ internal object AppTransitionHook {
         tx.setAlpha(leash, alpha)
     }
 
+    private fun resolveSystemContext(): Context? = runCatching {
+        val activityThreadClass = Class.forName("android.app.ActivityThread")
+        val activityThread = XposedHelpers.callStaticMethod(activityThreadClass, "currentActivityThread")
+            ?: return@runCatching null
+        XposedHelpers.callMethod(activityThread, "getSystemContext") as? Context
+    }.getOrNull()
+
+    private fun applyPreviewSurfaces(
+        tx: SurfaceControl.Transaction,
+        previews: List<TransitionPreviewSurface>,
+        kind: AppTransitionPolicy.TransitionKind,
+        fraction: Float,
+        reflection: TransitionReflection,
+    ) {
+        if (previews.isEmpty()) return
+        val opening =
+            kind == AppTransitionPolicy.TransitionKind.OPEN_APP ||
+                kind == AppTransitionPolicy.TransitionKind.SWITCH_APP
+
+        previews.forEachIndexed { index, preview ->
+            if (!preview.control.isValid) return@forEachIndexed
+            val alpha = when (preview.imageKind) {
+                TransitionPreviewSurface.ImageKind.APP_ICON -> {
+                    if (opening) {
+                        1f - smoothRamp((fraction - 0.06f) / 0.38f)
+                    } else {
+                        smoothRamp((fraction - 0.46f) / 0.54f)
+                    }
+                }
+                TransitionPreviewSurface.ImageKind.TASK_SNAPSHOT -> {
+                    if (opening) {
+                        smoothRamp((fraction - 0.13f) / 0.22f) *
+                            (1f - smoothRamp((fraction - 0.56f) / 0.23f))
+                    } else {
+                        0f
+                    }
+                }
+            }.coerceIn(0f, 1f)
+
+            tx.setVisibility(preview.control, alpha > 0.001f)
+            tx.setLayer(preview.control, 900 + index)
+            tx.setPosition(preview.control, 0f, 0f)
+            reflection.txSetMatrix?.invoke(
+                tx,
+                preview.control,
+                preview.scaleX,
+                0f,
+                0f,
+                preview.scaleY,
+            )
+            tx.setCrop(preview.control, Rect(0, 0, preview.bufferWidth, preview.bufferHeight))
+            tx.setAlpha(preview.control, alpha)
+        }
+    }
+
+    private fun smoothRamp(value: Float): Float {
+        val t = value.coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    private fun releasePreviewSurfaces(previews: List<TransitionPreviewSurface>) {
+        if (previews.isEmpty()) return
+        val tx = SurfaceControl.Transaction()
+        try {
+            previews.forEach { preview ->
+                if (preview.control.isValid) {
+                    tx.setVisibility(preview.control, false)
+                    tx.remove(preview.control)
+                }
+            }
+            tx.apply()
+        } catch (t: Throwable) {
+            XposedBridge.log("$TAG: preview surface cleanup failed: ${t.javaClass.simpleName}: ${t.message}")
+        } finally {
+            runCatching { tx.close() }
+            previews.forEach(TransitionPreviewSurface::release)
+        }
+    }
+
     private fun completeActiveAnimation(token: IBinder) {
         val active = activeAnimations.remove(token) ?: return
         if (active.finished) return
@@ -659,6 +788,7 @@ internal object AppTransitionHook {
         active.frameCallback?.let { cb ->
             runCatching { Choreographer.getInstance().removeFrameCallback(cb) }
         }
+        releasePreviewSurfaces(active.previewSurfaces)
         invokeFinishCallback(active.finishCallback, active.finishMethod)
     }
 
@@ -672,6 +802,7 @@ internal object AppTransitionHook {
                 runCatching { Choreographer.getInstance().removeFrameCallback(cb) }
             }
         }
+        releasePreviewSurfaces(active.previewSurfaces)
         invokeFinishCallback(active.finishCallback, active.finishMethod)
     }
 

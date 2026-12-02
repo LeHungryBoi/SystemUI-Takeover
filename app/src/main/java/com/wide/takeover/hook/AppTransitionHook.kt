@@ -438,34 +438,36 @@ internal object AppTransitionHook {
         val maxAngle = AppTransitionPolicy.resolveRotationDegrees(configProvider)
         val transitionStyle = AppTransitionPolicy.resolveStyle(configProvider)
         val fullBounds = TransitionOriginRegistry.toBoundsRect(primary.bounds)
+        val transitionIsOpening =
+            plan.kind == AppTransitionPolicy.TransitionKind.OPEN_APP ||
+                plan.kind == AppTransitionPolicy.TransitionKind.SWITCH_APP
+        // Retain whether this is a launcher-icon origin even if the launcher clears its
+        // live bounds immediately after dismissing the drawer to launch the app.
+        val pendingOrigin = if (transitionIsOpening) {
+            TransitionOriginRegistry.consumePendingOriginDetails(primary.packageName, primary.taskId)
+        } else {
+            null
+        }
         val anchorBounds = when (plan.kind) {
             AppTransitionPolicy.TransitionKind.OPEN_APP,
             AppTransitionPolicy.TransitionKind.SWITCH_APP ->
-                TransitionOriginRegistry.consumePendingOrigin(primary.packageName, primary.taskId)
-                    ?: TransitionOriginRegistry.getIconBounds(primary.packageName)
+                pendingOrigin?.bounds ?: TransitionOriginRegistry.getIconBounds(primary.packageName)
             AppTransitionPolicy.TransitionKind.CLOSE_APP ->
                 TransitionOriginRegistry.getIconBounds(primary.packageName)
             AppTransitionPolicy.TransitionKind.IGNORE -> null
         }
+        val hasLauncherIconOrigin =
+            (pendingOrigin?.taskId == null && pendingOrigin?.packageName == primary.packageName) ||
+                (anchorBounds != null && TransitionOriginRegistry.getIconBounds(primary.packageName) == anchorBounds)
 
         animHandler.post {
             val previewSurfaces = mutableListOf<TransitionPreviewSurface>()
             runCatching {
                 val matrix = Matrix()
                 val float9 = FloatArray(9)
-                val transitionIsOpening =
-                    plan.kind == AppTransitionPolicy.TransitionKind.OPEN_APP ||
-                        plan.kind == AppTransitionPolicy.TransitionKind.SWITCH_APP
-                val hasVisibleIconAnchor =
-                    anchorBounds != null &&
-                        TransitionOriginRegistry.getIconBounds(primary.packageName) == anchorBounds
 
                 if (transitionStyle != AppTransitionPolicy.TransitionStyle.CLASSIC) {
-                    val systemContext = if (transitionIsOpening || hasVisibleIconAnchor) {
-                        resolveSystemContext()
-                    } else {
-                        null
-                    }
+                    val systemContext = if (hasLauncherIconOrigin) resolveSystemContext() else null
 
                     if (transitionIsOpening) {
                         val cachedSnapshot = TaskSnapshotCacheStore.shared.get(primary.taskId)?.encoded?.bytes
@@ -479,7 +481,7 @@ internal object AppTransitionHook {
                         }
                     }
 
-                    if (hasVisibleIconAnchor && systemContext != null) {
+                    if (hasLauncherIconOrigin && systemContext != null) {
                         TransitionPreviewSurface.fromAppIcon(
                             context = systemContext,
                             parent = primary.leash,

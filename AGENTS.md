@@ -15,6 +15,10 @@ Instructions and engineering guidelines for coding agents working in this reposi
 - skip intros, restating your request, and line-by-line code recaps—only state what changed, why, and any open issues.
 - 用简短的中文写Markdown文档
 
+## Work Item Isolation
+
+- Keep work items separate, so they can be easily reviewed, reworked, or reverted.
+
 ## Code Style & Modularity
 
 - **Prefer modular code**: Organize code into cohesive, single-responsibility modules with clear boundaries and minimal coupling.

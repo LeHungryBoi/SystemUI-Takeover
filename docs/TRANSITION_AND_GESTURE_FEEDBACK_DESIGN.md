@@ -1,42 +1,28 @@
 # Transition and gesture-feedback design contract
 
-This document defines the motion and gesture-feedback language for Takeover. The App ↔ Launcher application-window presets below are now wired into the runtime. The separate Launcher ↔ Recents and App ↔ Recents choreography, plus gesture feedback, remain target contracts until their own runtime paths are connected.
+本文定义 Takeover 的动效与手势反馈契约。**Default App 打开/关闭过渡已接入运行时**（外层图标壳 + 内层独立速率交叉淡化）；独立的 Launcher ↔ Recents 路由编排、App ↔ Recents 手势缩放路由、手势识别箭头反馈与边缘长滑仍是目标契约（本轮未改动）。
 
-## Implementation status
+## 当前实现状态
 
-- **Implemented:** Default, Windows Phone, iPhone, and Classic app-window presets; launcher-icon and cached-task-snapshot preview surfaces; reverse close to a visible icon; curved Home Portal fallback when no visible icon is available.
-- **Snapshot fallback:** the snapshot preview is blended only when a cached task snapshot exists. When there is no cached snapshot (for example, a first-ever cold launch), Default still expands from the icon directly into the live app surface.
-- **Not yet wired to these presets:** Launcher ↔ Recents and App ↔ Recents route-specific choreography. Those routes are deliberately separate from app-window open/close and are specified later in this document.
-- **Not yet implemented:** the animated gesture-recognition overlay and edge long-swipe gesture described below.
+- **已实现并在模拟器验证（API 36，`takeover_api36`）**：
+  - Default 外层图标壳分层引擎：`AppShellMorph.kt`（纯几何与 alpha 时间线）+ `AppShellTransitionEngine.kt`（SurfaceControl 树与复原）+ `TransitionPreviewSurface.fromShellAppIcon`（背景与前景正方形不预裁层）。
+  - 外层壳不缩放（单位矩阵），只用 `setPosition` + 反射四参 `setCrop`（`nativeSetCrop` 本地裁剪，传播给子层）+ `setCornerRadius`，圆角从 `icon宽/2` 圆过渡为 `WindowInsets.getRoundedCorner` 屏幕圆角。注意 `setCrop(sc, Rect)` 是 `windowCrop`，不裁剪子层，禁止用于外壳裁剪。
+  - 内层从全屏 **66%** 等比起步、按更慢曲线扩到 100% 并被外框裁切；logo 随外框宽度比例同步缩放并淡出。
+  - 关闭无真实图标 bounds 时用屏幕内兜底图标锚点 + 末段平滑溶解（`dissolveAtEnd`），不出现假图标交接后跳没；结束时先 reparent 复原 live leash 并隐藏外壳再回调 `finishCallback`。
+  - Windows Phone、iPhone、Classic 预设保留原有实现与单元测试契约。
+- **Snapshot 回退**：仅在有缓存 `TaskSnapshotCacheStore` 快照时叠加 snapshot 预览；无快照时图标直接与真实 App 窗口交叉淡化，不出现空帧。
+- **尚未接入/未实现（本轮明确不做）**：独立的 Launcher ↔ Recents 与 App ↔ Recents 路由专属编排（下方 `Recents transitions are four distinct directions` 一节起仍为目标契约）、动画手势识别反馈 overlay、边缘长滑手势。
 
 ## Motion system: presets are not routes
 
 Expose a small number of recognizable animation presets rather than adding a separate selector for every transition:
 
-- **Default** — the preferred continuous, icon-origin transition described below.
+- **Default** — the layered icon-shell morph described in the previous section (implemented).
 - **Windows Phone** — a deliberate tile-based motion language: crisp directional movement, slight perspective, and restrained stagger. It should feel like a spatial surface, not a generic fade.
 - **iPhone** — a spring-driven zoom/push language with controlled overshoot and a clean settle.
 - **Classic** — retain the existing scale/rotation behavior as the legacy spinning option.
 
 The selected preset controls the shared motion character, timing, easing, and surface treatment. It does not collapse distinct navigation routes into one animation. Preserve route-specific choreography and reverse it on the way back.
-
-## Default app open and close
-
-### Opening an app
-
-1. Start from the actual, visible launcher icon bounds. The app's outer shell begins with the same adaptive-icon mask and a single continuous rounded edge; it must not look like a full-screen bitmap of the icon being stretched.
-2. Treat the outer shell and the two adaptive-icon layers as separate pieces of geometry. The background layer expands with the shell into the app window. The foreground/logo is rendered on its own centered square surface and scales uniformly in display space, compensating for the app leash's non-uniform X/Y scale. It may grow slightly, then recede; it must never become a tall or wide distorted logo.
-3. When a cached task snapshot exists, reveal it inside the expanding shell, between the background and foreground layers. The foreground fades away over it, and the snapshot then blends into the live app window. If no snapshot exists, the background and foreground blend directly into the live app surface without a blank frame.
-4. Keep the shell edge and clipping continuous across the background, snapshot, and live window. Morph the rounded icon boundary smoothly into the full app bounds; do not introduce a second outline, mismatched corner radius, or visible layer seam.
-5. Finish with the real app window at full size and full opacity.
-
-Use Android's `AdaptiveIconDrawable` background, foreground, and device mask when available. For legacy icons, render the icon as a centered square layer and preserve its aspect ratio. The full icon must never be stretched as one portrait/landscape image across the app leash.
-
-### Closing an app to its launcher icon
-
-- Reverse the same path and target the app icon's current, visible launcher bounds.
-- Never use stale bounds from a page or drawer that is no longer visible.
-- If the app icon is not visible on the current launcher page, use a distinct **Home Portal** route: the app surface follows a short curved path toward an in-screen destination near the dock/home-indicator area, then contracts while remaining opaque. This route must not pretend to target an off-screen icon and must not simply fade away.
 
 ## Recents transitions are four distinct directions
 

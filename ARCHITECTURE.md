@@ -44,13 +44,16 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
 - The Launcher's pager owns edge gestures. At the first or last page, only the pager's unconsumed horizontal delta becomes an edge-pull fraction. Reversing direction consumes that pull back to zero before the pager can scroll the other way. No wallpaper-service touch callbacks, pointer-ID arbitration, velocity threshold, or content slicing are involved.
 - Visible launcher icon bounds are refreshed per page/drawer state and cleared when those anchors are no longer visible, so a stale off-screen icon cannot be selected as a transition target.
 
-## App-window transitions
+## App-window transitions（App 打开与关闭过渡）
 
-- `AppTransitionPolicy` owns four selectable presets: **Default**, **Windows Phone**, **iPhone**, and **Classic**. Default is used when no preference is saved. The legacy `seamless_morph` preference resolves to Default.
-- **Default** opens from the live visible launcher icon bounds into the full app leash bounds. `TransitionPreviewSurface` creates short-lived child buffer surfaces under the app leash: the actual app icon is visible at the start, a cached `TaskSnapshotCacheStore` image is blended over the expanding surface when one is available, and the live app leash takes over at the end. The icon and snapshot are overlays, not a replacement for the live app window.
-- Closing reverses toward the currently visible icon bounds. If no valid visible icon exists, Default uses the in-screen curved **Home Portal** destination; it never targets an off-screen or stale icon and does not fade the app away.
-- **Windows Phone** uses a curved tile-like trajectory and a restrained tilt. **iPhone** uses a spring/overshoot zoom. **Classic** retains the original scale-and-rotation behavior and exposes the rotation-angle setting.
-- Preview surfaces are rendered at a bounded buffer resolution, inherit the app leash transform, and are removed on completion, cancellation, replacement, or failure. Snapshot data is read from the existing bounded in-memory task snapshot cache.
+- `AppTransitionHook` 仍 Hook `TransitionController.requestStartTransition` 并注入 `IRemoteTransition`。`AppTransitionPolicy` 提供四种可选预设：**Default**（默认；旧的 `seamless_morph` 也映射到 Default）、**Windows Phone**、**iPhone**、**Classic**（保留旋转角设置，仍走原有 leash matrix 路径）。
+- **Default 使用外层图标壳分层引擎**：纯几何/交叉淡化时间线在 `AppShellMorph.kt`（纯 Kotlin、JVM 单测覆盖），SurfaceControl 层级与放置/复原在 `AppShellTransitionEngine.kt`，图标无预裁剪分层由 `TransitionPreviewSurface.fromShellAppIcon` 生成。
+  - **外层壳**：`shellContainer` 挂在 app leash 原父容器（经 `WindowContainer.fromBinder(...)` 反射取得，失败回退旧路径）下，自身矩阵恒为单位矩阵（不缩放），只改 `setPosition`、隐藏四参 `setCrop`（`nativeSetCrop` 本地裁剪，可传播给子层）和 `setCornerRadius`。圆角半径从 `icon宽/2`（圆形）过渡到 `WindowInsets.getRoundedCorner` 读取的真实屏幕圆角（读不到时回退 `10%` 屏宽）。
+  - **固定图层栈（下到上）**：`iconBg`（填满外框，作为不透明铺底）→ `snapshot`（来自 `TaskSnapshotCacheStore`）→ 真实 App 窗口 `leash`（reparent 进壳内）→ `iconFg`（logo 层，不预裁圆形 Path，由外壳统一裁剪）。
+  - **内外不同速率**：外壳进度用 `smoothstep(u)`；内层从全屏尺寸的 **66%** 起步，用略滞后的 `smoothstep` 曲线涨到 `100%`，且缩放始终等比（无拉伸）。内层前中期大于外壳、被外壳圆角边界裁切揭示，再缓慢追平外框。
+  - **交叉淡化顺序**：打开 = 图标 logo 随外框按比例长大并淡出 + snapshot 在外框内淡入 → 真实 App 在 snapshot 上方淡入接管（无缓存 snapshot 时直接由图标底色淡入真实 App）；关闭 = 真实 App 直接交叉淡化进图标底色 → 图标 logo 在壳中心淡入收拢（关闭不挂 snapshot 预览层，避免旧快照闪回）。
+  - **锚点与收尾**：优先用 `TransitionOriginRegistry` 的真实可见图标 bounds；拿不到（如第三方桌面不上报）时用屏幕内 dock 位置的兜底正方形锚点 `fallbackIconAnchor`，且关闭时 `dissolveAtEnd = true` 让占位图标在末段平滑溶解，不画假图标后突然跳没；有真实图标 bounds 时落点精确叠在真图标上。结束时先在单个事务里把 `primary.leash` reparent 回原父容器、重置矩阵/位置/crop/radius/alpha 并隐藏外壳，释放预览表面后再调用 `finishCallback`（WM 预构建的 `mFinishTransaction` 随后重置 `windowCrop`/layer 并脱离 root leash）。取消与看门狗超时复用同一幂等清理路径。
+- 预览 Surface 使用有界 buffer 尺寸并在结束/取消/替换/失败时全部释放；外壳路径不请求系统壁纸，每帧保持传入的 wallpaper leash 可见。
 
 ## Grid Recents entrance
 
@@ -72,4 +75,5 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
 - Versioning: `versionName = "1.0.<patch>"` (`0` locally; injected via `-PappVersionPatch="${{ github.run_number }}"` in CI)
 - Debug signing uses repo-root `debug.keystore` (`storePassword`/`keyPassword` `android`, alias `androiddebugkey`). The file is gitignored. `:app:ensureDebugKeystore` creates it with `keytool` when missing, matching `.github/workflows/android.yml`. A key created on this machine is not the CI cache key, so an APK signed here will not update over a CI-signed install.
 - Xposed API 82+ (`compileOnly("de.robv.android.xposed:api:82")`), enabled for System Framework (`android`) scope in LSPosed
+- `reference/EdgeX` is a shallow Git submodule (`fcmfcm1999/EdgeX`, tag `v2.1.4` commit `770d3f2`, `shallow = true`, pinned gitlink, no branch auto-tracking). It is used only as an input-interception/API coding reference and is not part of the root Gradle build; its UI is not reused.
 - Isolated system data directory: `/data/system/takeover/`

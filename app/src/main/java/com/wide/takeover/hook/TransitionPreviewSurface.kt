@@ -248,6 +248,100 @@ internal class TransitionPreviewSurface private constructor(
             }
         }
 
+        /**
+         * Creates unclipped square background and foreground layers for the shell-morph engine.
+         * Neither layer is pre-clipped to AdaptiveIconDrawable.iconMask: the outer shell's live
+         * setCrop + setCornerRadius supplies the single continuous mask from circle to screen rect.
+         * Returns (background, foreground) or null when neither can be created.
+         */
+        fun fromShellAppIcon(
+            context: Context,
+            parent: SurfaceControl,
+            packageName: String,
+        ): Pair<TransitionPreviewSurface, TransitionPreviewSurface>? {
+            val square = 384
+            var bg: TransitionPreviewSurface? = null
+            var fg: TransitionPreviewSurface? = null
+            try {
+                val drawable = context.packageManager.getApplicationIcon(packageName)
+                val adaptive = drawable as? AdaptiveIconDrawable
+                if (adaptive != null) {
+                    val bgDrawable = adaptive.background
+                    bg = create(
+                        parent = parent,
+                        taskWidth = square,
+                        taskHeight = square,
+                        imageKind = ImageKind.ICON_BACKGROUND,
+                        logicalWidth = square,
+                        logicalHeight = square,
+                    ) { canvas, width, height ->
+                        drawLayerUnclipped(adaptive, bgDrawable, canvas, width, height)
+                    }
+                    val fgDrawable = adaptive.foreground
+                    if (fgDrawable != null) {
+                        fg = create(
+                            parent = parent,
+                            taskWidth = square,
+                            taskHeight = square,
+                            imageKind = ImageKind.ICON_FOREGROUND,
+                            logicalWidth = square,
+                            logicalHeight = square,
+                        ) { canvas, width, height ->
+                            drawLayerUnclipped(adaptive, fgDrawable, canvas, width, height)
+                        }
+                    }
+                }
+
+                if (fg == null) {
+                    fg = create(
+                        parent = parent,
+                        taskWidth = square,
+                        taskHeight = square,
+                        imageKind = ImageKind.LEGACY_ICON,
+                        logicalWidth = square,
+                        logicalHeight = square,
+                    ) { canvas, width, height ->
+                        drawDrawableFit(drawable, canvas, width, height)
+                    }
+                }
+                if (bg == null) {
+                    bg = create(
+                        parent = parent,
+                        taskWidth = square,
+                        taskHeight = square,
+                        imageKind = ImageKind.ICON_BACKGROUND,
+                        logicalWidth = square,
+                        logicalHeight = square,
+                    ) { canvas, width, height ->
+                        canvas.drawColor(Color.rgb(28, 30, 34))
+                    }
+                }
+
+                val bgReady = bg
+                val fgReady = fg
+                if (bgReady != null && fgReady != null) {
+                    return bgReady to fgReady
+                }
+            } catch (_: Throwable) {
+                // fall through to cleanup
+            }
+            bg?.release()
+            fg?.release()
+            return null
+        }
+
+        private fun drawLayerUnclipped(
+            adaptive: AdaptiveIconDrawable,
+            layer: Drawable?,
+            canvas: Canvas,
+            width: Int,
+            height: Int,
+        ) {
+            if (layer == null) return
+            adaptive.setBounds(0, 0, width, height)
+            layer.draw(canvas)
+        }
+
         private fun drawAdaptiveLayer(
             adaptive: AdaptiveIconDrawable,
             layer: Drawable,

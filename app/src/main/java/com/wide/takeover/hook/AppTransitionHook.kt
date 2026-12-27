@@ -53,6 +53,7 @@ internal object AppTransitionHook {
     private var reflectionCache: TransitionReflection? = null
 
     private data class TransitionReflection(
+        val classLoader: ClassLoader,
         val descriptor: String,
         val txStartAnimation: Int,
         val txMergeAnimation: Int,
@@ -69,6 +70,7 @@ internal object AppTransitionHook {
         val changeGetStartAbsBounds: Method,
         val changeGetEndAbsBounds: Method,
         val changeGetParent: Method,
+        val changeGetContainer: Method,
         val flagIsWallpaper: Int,
         val flagIsDisplay: Int,
         val txSetMatrix: Method?,
@@ -81,6 +83,9 @@ internal object AppTransitionHook {
         val baseLayer: Int,
         val taskId: Int,
         val packageName: String,
+        val originalParent: SurfaceControl?,
+        val parentOffsetX: Float,
+        val parentOffsetY: Float,
     )
 
     private class ActiveAnimation(
@@ -89,6 +94,7 @@ internal object AppTransitionHook {
         val finishMethod: Method,
         val watchdog: Runnable,
         val previewSurfaces: List<TransitionPreviewSurface>,
+        val shellEngine: AppShellTransitionEngine? = null,
         @Volatile var cancelled: Boolean = false,
         @Volatile var finished: Boolean = false,
     ) {
@@ -414,12 +420,16 @@ internal object AppTransitionHook {
                     hasParent = parent != null,
                 ),
             )
+            val origParentInfo = resolveOriginalParent(change, reflection.classLoader, reflection.changeGetContainer)
             targets[index] = LeashTarget(
                 leash = leash,
                 bounds = effectiveBounds,
                 baseLayer = rawChanges.size - index,
                 taskId = taskInfo?.taskId ?: -1,
                 packageName = pkg,
+                originalParent = origParentInfo?.first,
+                parentOffsetX = origParentInfo?.second ?: 0f,
+                parentOffsetY = origParentInfo?.third ?: 0f,
             )
         }
 
@@ -462,14 +472,44 @@ internal object AppTransitionHook {
 
         animHandler.post {
             val previewSurfaces = mutableListOf<TransitionPreviewSurface>()
+            var shellEngine: AppShellTransitionEngine? = null
             var registeredAnimation: ActiveAnimation? = null
             runCatching {
                 val matrix = Matrix()
                 val float9 = FloatArray(9)
 
-                if (transitionStyle != AppTransitionPolicy.TransitionStyle.CLASSIC) {
-                    val systemContext = if (hasLauncherIconOrigin) resolveSystemContext() else null
+                if (transitionStyle == AppTransitionPolicy.TransitionStyle.DEFAULT) {
+                    val systemContext = resolveSystemContext()
+                    val realIconAnchor = anchorBounds?.takeUnless { it.isEmpty }
+                    val iconBounds = realIconAnchor ?: AppShellMorph.fallbackIconAnchor(fullBounds)
+                    if (systemContext != null && primary.originalParent != null && primary.packageName.isNotBlank()) {
+                        val snapBytes = if (transitionIsOpening) {
+                            TaskSnapshotCacheStore.shared.get(primary.taskId)?.encoded?.bytes
+                        } else {
+                            null
+                        }
+                        shellEngine = AppShellTransitionEngine.create(
+                            context = systemContext,
+                            opening = transitionIsOpening,
+                            primaryLeash = primary.leash,
+                            originalParent = primary.originalParent,
+                            parentOffsetX = primary.parentOffsetX,
+                            parentOffsetY = primary.parentOffsetY,
+                            fullBounds = fullBounds,
+                            iconBounds = iconBounds,
+                            screenCornerRadiusPx = resolveScreenCornerRadiusPx(systemContext, fullBounds),
+                            packageName = primary.packageName,
+                            snapshotBytes = snapBytes,
+                            dissolveAtEnd = !transitionIsOpening && realIconAnchor == null,
+                            txSetMatrix = reflection.txSetMatrix,
+                            txSetCornerRadius = reflection.txSetCornerRadius,
+                        )
+                    }
+                }
 
+                val activeShell = shellEngine
+                if (activeShell == null && transitionStyle != AppTransitionPolicy.TransitionStyle.CLASSIC) {
+                    val systemContext = if (hasLauncherIconOrigin) resolveSystemContext() else null
                     val iconPreviewLayers = if (hasLauncherIconOrigin && systemContext != null) {
                         val iconSidePx = anchorBounds?.takeUnless { it.isEmpty }
                             ?.let { minOf(it.width, it.height) }
@@ -486,7 +526,6 @@ internal object AppTransitionHook {
                         emptyList()
                     }
 
-                    // Keep one continuous order: icon background, cached app image, icon glyph.
                     iconPreviewLayers
                         .filter { it.imageKind == TransitionPreviewSurface.ImageKind.ICON_BACKGROUND }
                         .forEach(previewSurfaces::add)
@@ -513,32 +552,43 @@ internal object AppTransitionHook {
                     wallpaperLeashes.forEach { wp ->
                         if (wp.isValid) initialTx.setVisibility(wp, true)
                     }
-                    val initialFrame = AppTransitionPolicy.computeFrame(
-                        kind = plan.kind,
-                        rawFraction = 0f,
-                        maxRotationDegrees = maxAngle,
-                        fullBounds = fullBounds,
-                        anchorBounds = anchorBounds,
-                        style = transitionStyle,
-                    )
-                    applyFrameToTransaction(
-                        tx = initialTx,
-                        plan = plan,
-                        primary = primary,
-                        secondary = secondary,
-                        frame = initialFrame,
-                        matrix = matrix,
-                        float9 = float9,
-                        reflection = reflection,
-                    )
-                    applyPreviewSurfaces(
-                        tx = initialTx,
-                        previews = previewSurfaces,
-                        kind = plan.kind,
-                        fraction = 0f,
-                        frame = initialFrame,
-                        reflection = reflection,
-                    )
+                    if (activeShell != null) {
+                        initialTx.setVisibility(primary.leash, true)
+                        if (secondary != null && secondary.leash.isValid) {
+                            initialTx.setVisibility(secondary.leash, true)
+                            initialTx.setLayer(secondary.leash, 100)
+                            initialTx.setAlpha(secondary.leash, 1f)
+                        }
+                        activeShell.attachInitialHierarchy(initialTx, shellLayer = 200)
+                        activeShell.applyFrame(initialTx, activeShell.computeFrame(0f))
+                    } else {
+                        val initialFrame = AppTransitionPolicy.computeFrame(
+                            kind = plan.kind,
+                            rawFraction = 0f,
+                            maxRotationDegrees = maxAngle,
+                            fullBounds = fullBounds,
+                            anchorBounds = anchorBounds,
+                            style = transitionStyle,
+                        )
+                        applyFrameToTransaction(
+                            tx = initialTx,
+                            plan = plan,
+                            primary = primary,
+                            secondary = secondary,
+                            frame = initialFrame,
+                            matrix = matrix,
+                            float9 = float9,
+                            reflection = reflection,
+                        )
+                        applyPreviewSurfaces(
+                            tx = initialTx,
+                            previews = previewSurfaces,
+                            kind = plan.kind,
+                            fraction = 0f,
+                            frame = initialFrame,
+                            reflection = reflection,
+                        )
+                    }
                     initialTx.apply()
                 } finally {
                     runCatching { initialTx.close() }
@@ -553,17 +603,12 @@ internal object AppTransitionHook {
                     finishMethod = reflection.finishOnFinished,
                     watchdog = watchdog,
                     previewSurfaces = previewSurfaces.toList(),
+                    shellEngine = activeShell,
                 )
                 registeredAnimation = active
                 activeAnimations.put(token, active)?.let { previous ->
                     previous.cancelled = true
-                    previous.finished = true
-                    animHandler.removeCallbacks(previous.watchdog)
-                    previous.frameCallback?.let { oldFrame ->
-                        runCatching { Choreographer.getInstance().removeFrameCallback(oldFrame) }
-                    }
-                    releasePreviewSurfaces(previous.previewSurfaces)
-                    invokeFinishCallback(previous.finishCallback, previous.finishMethod)
+                    cleanupActiveAnimation(previous)
                 }
                 animHandler.postDelayed(watchdog, durationMs + 500L)
 
@@ -576,35 +621,46 @@ internal object AppTransitionHook {
 
                         val elapsedNs = (frameTimeNanos - startTimeNs).coerceAtLeast(0L)
                         val fraction = (elapsedNs.toFloat() / durationNs.toFloat()).coerceIn(0f, 1f)
-                        val frame = AppTransitionPolicy.computeFrame(
-                            kind = plan.kind,
-                            rawFraction = fraction,
-                            maxRotationDegrees = maxAngle,
-                            fullBounds = fullBounds,
-                            anchorBounds = anchorBounds,
-                            style = transitionStyle,
-                        )
 
                         val frameTx = SurfaceControl.Transaction()
                         try {
-                            applyFrameToTransaction(
-                                tx = frameTx,
-                                plan = plan,
-                                primary = primary,
-                                secondary = secondary,
-                                frame = frame,
-                                matrix = matrix,
-                                float9 = float9,
-                                reflection = reflection,
-                            )
-                            applyPreviewSurfaces(
-                                tx = frameTx,
-                                previews = active.previewSurfaces,
-                                kind = plan.kind,
-                                fraction = fraction,
-                                frame = frame,
-                                reflection = reflection,
-                            )
+                            if (activeShell != null) {
+                                wallpaperLeashes.forEach { wp ->
+                                    if (wp.isValid) frameTx.setVisibility(wp, true)
+                                }
+                                if (secondary != null && secondary.leash.isValid) {
+                                    frameTx.setVisibility(secondary.leash, true)
+                                    frameTx.setAlpha(secondary.leash, 1f)
+                                }
+                                activeShell.applyFrame(frameTx, activeShell.computeFrame(fraction))
+                            } else {
+                                val frame = AppTransitionPolicy.computeFrame(
+                                    kind = plan.kind,
+                                    rawFraction = fraction,
+                                    maxRotationDegrees = maxAngle,
+                                    fullBounds = fullBounds,
+                                    anchorBounds = anchorBounds,
+                                    style = transitionStyle,
+                                )
+                                applyFrameToTransaction(
+                                    tx = frameTx,
+                                    plan = plan,
+                                    primary = primary,
+                                    secondary = secondary,
+                                    frame = frame,
+                                    matrix = matrix,
+                                    float9 = float9,
+                                    reflection = reflection,
+                                )
+                                applyPreviewSurfaces(
+                                    tx = frameTx,
+                                    previews = active.previewSurfaces,
+                                    kind = plan.kind,
+                                    fraction = fraction,
+                                    frame = frame,
+                                    reflection = reflection,
+                                )
+                            }
                             frameTx.apply()
                         } finally {
                             runCatching { frameTx.close() }
@@ -626,6 +682,7 @@ internal object AppTransitionHook {
                 val registered = registeredAnimation
                 when {
                     registered == null -> {
+                        shellEngine?.finishAndRelease()
                         releasePreviewSurfaces(previewSurfaces)
                         invokeFinishCallback(finishCallback, reflection.finishOnFinished)
                     }
@@ -855,28 +912,70 @@ internal object AppTransitionHook {
 
     private fun completeActiveAnimation(token: IBinder) {
         val active = activeAnimations.remove(token) ?: return
-        if (active.finished) return
-        active.finished = true
-        animHandler.removeCallbacks(active.watchdog)
-        active.frameCallback?.let { cb ->
-            runCatching { Choreographer.getInstance().removeFrameCallback(cb) }
-        }
-        releasePreviewSurfaces(active.previewSurfaces)
-        invokeFinishCallback(active.finishCallback, active.finishMethod)
+        cleanupActiveAnimation(active)
     }
 
     private fun cancelActiveAnimation(token: IBinder) {
         val active = activeAnimations.remove(token) ?: return
         active.cancelled = true
-        active.finished = true
-        animHandler.post {
-            animHandler.removeCallbacks(active.watchdog)
-            active.frameCallback?.let { cb ->
-                runCatching { Choreographer.getInstance().removeFrameCallback(cb) }
-            }
+        cleanupActiveAnimation(active)
+    }
+
+    private fun cleanupActiveAnimation(active: ActiveAnimation) {
+        synchronized(active) {
+            if (active.finished) return
+            active.finished = true
         }
-        releasePreviewSurfaces(active.previewSurfaces)
+        animHandler.removeCallbacks(active.watchdog)
+        active.frameCallback?.let { cb ->
+            runCatching { Choreographer.getInstance().removeFrameCallback(cb) }
+        }
+        if (active.shellEngine != null) {
+            // Reparent leash back and hide shell in one transaction BEFORE finishCallback runs,
+            // so WM's prebuilt finish transaction sees the leash back at its original parent.
+            active.shellEngine.finishAndRelease()
+        } else {
+            releasePreviewSurfaces(active.previewSurfaces)
+        }
         invokeFinishCallback(active.finishCallback, active.finishMethod)
+    }
+
+    private fun resolveOriginalParent(
+        change: Any,
+        classLoader: ClassLoader,
+        changeGetContainer: Method,
+    ): Triple<SurfaceControl, Float, Float>? = runCatching {
+        val token = changeGetContainer.invoke(change) ?: return@runCatching null
+        val binder = XposedHelpers.callMethod(token, "asBinder") as? IBinder ?: return@runCatching null
+        val wcClass = Class.forName("com.android.server.wm.WindowContainer", false, classLoader)
+        val wc = XposedHelpers.callStaticMethod(wcClass, "fromBinder", binder) ?: return@runCatching null
+        if (XposedHelpers.callMethod(wc, "asDisplayContent") != null) return@runCatching null
+        val parentWc = XposedHelpers.callMethod(wc, "getParent") ?: return@runCatching null
+        val parentSc = XposedHelpers.callMethod(parentWc, "getSurfaceControl") as? SurfaceControl
+            ?: return@runCatching null
+        if (!parentSc.isValid) return@runCatching null
+        val pb = XposedHelpers.callMethod(parentWc, "getBounds") as? Rect
+        Triple(parentSc, (pb?.left ?: 0).toFloat(), (pb?.top ?: 0).toFloat())
+    }.getOrNull()
+
+    private fun resolveScreenCornerRadiusPx(
+        context: Context?,
+        fullBounds: AppTransitionPolicy.BoundsRect,
+    ): Float {
+        val fallback = minOf(fullBounds.width, fullBounds.height) * 0.10f
+        if (context == null) return fallback
+        val radius = runCatching {
+            val wm = context.getSystemService(WindowManager::class.java) ?: return@runCatching 0f
+            val insets = wm.currentWindowMetrics.windowInsets
+            val topLeft = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+            val bottomRight = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
+            maxOf(topLeft, bottomRight).toFloat()
+        }.getOrDefault(0f)
+        return if (radius >= 24f) {
+            radius.coerceAtMost(minOf(fullBounds.width, fullBounds.height) * 0.35f)
+        } else {
+            fallback
+        }
     }
 
     private fun invokeFinishCallback(finishCallback: Any?, finishMethod: Method) {
@@ -917,6 +1016,7 @@ internal object AppTransitionHook {
             val finishOnFinished = finishInterfaceClass.methods.first { it.name == "onTransitionFinished" }
 
             val created = TransitionReflection(
+                classLoader = classLoader,
                 descriptor = descriptor,
                 txStartAnimation = txStart,
                 txMergeAnimation = txMerge,
@@ -933,6 +1033,7 @@ internal object AppTransitionHook {
                 changeGetStartAbsBounds = changeClass.getMethod("getStartAbsBounds"),
                 changeGetEndAbsBounds = changeClass.getMethod("getEndAbsBounds"),
                 changeGetParent = changeClass.getMethod("getParent"),
+                changeGetContainer = changeClass.getMethod("getContainer"),
                 flagIsWallpaper = readStaticInt(infoClass, "FLAG_IS_WALLPAPER", 0x2),
                 flagIsDisplay = readStaticInt(infoClass, "FLAG_IS_DISPLAY", 0x20),
                 txSetMatrix = runCatching {

@@ -1,0 +1,28 @@
+/* 主题令牌：改配色/圆角/字体只改这里，不动组件代码 */
+:root {
+  --page-bg: #0d1016;
+  --page-glow: radial-gradient(1100px 520px at 12% -10%, rgba(56, 189, 248, 0.10), transparent 65%);
+  --panel-bg: #141922;
+  --card-bg: #1b212c;
+  --card-bg-elevated: #212936;
+  --line: #283142;
+  --line-strong: #374459;
+  --text: #edf2f8;
+  --text-secondary: #a3b0c2;
+  --text-muted: #6e7c91;
+  --accent: #5cc8ff;
+  --accent-strong: #2eaef5;
+  --accent-soft: rgba(92, 200, 255, 0.14);
+  --danger: #ff6b6b;
+  --danger-soft: rgba(255, 107, 107, 0.16);
+  --ok: #4ade80;
+  --ok-soft: rgba(74, 222, 128, 0.14);
+  --warn: #fbbf24;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --phone-w: 390px;
+  --phone-h: 858px;
+  --phone-corner: 44px;
+}

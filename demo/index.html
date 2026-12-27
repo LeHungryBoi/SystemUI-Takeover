@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Takeover UI Demo — 系统接管设置与手势过渡原型</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/phone.css">
+  <link rel="stylesheet" href="css/settings.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">T</div>
+      <div>
+        <h1>Takeover UI 原型 Demo</h1>
+        <p>全新自有设置界面（非 EdgeX UI） · 外层图标壳开关过渡 · 上滑箭头进网格最近任务 · 可配置阈值边缘长滑</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn ghost" id="btnSlow">0.3× 慢动作：关</button>
+      <button class="btn ghost" id="btnGridPreview">查看网格最近任务</button>
+      <button class="btn" id="btnReset">恢复默认参数</button>
+      <button class="btn primary" id="btnExport">导出配置契约 JSON</button>
+    </div>
+  </header>
+
+  <main class="demo-layout">
+    <section class="stage-col" aria-label="手机交互预览">
+      <div class="stage-toolbar">
+        <div class="hint">
+          <b>可以直接在手机上操作（鼠标 = 手指）：</b><br>
+          1. <b>点图标</b>打开 App（圆形图标壳→手机圆角，内层慢扩）<br>
+          2. <b>点击底部横条</b>关回桌面（壳收缩，logo 淡入）<br>
+          3. <b>按住底部横条向上拖</b>：App 不动，先升起小箭头；拖过阈值松手 → 箭头飞向卡片图标，窗口缩进网格卡片<br>
+          4. <b>按住左/右亮蓝边缘向内横拖</b>：出现长滑进度卡，超过阈值（默认 80%）松手执行杀应用/退后台，不到阈值执行普通返回
+        </div>
+        <div class="trigger-grid" id="triggerGrid"></div>
+      </div>
+      <div class="phone-bezel">
+        <div id="phoneScreen"></div>
+      </div>
+      <div class="stage-statusbar">
+        <span>键盘快捷键：1 开App · 2 关App · 3 上滑进网格 · 4 长滑</span>
+        <span id="lastActionText">就绪</span>
+      </div>
+    </section>
+
+    <section class="settings-col" aria-label="设置界面预览">
+      <div id="settingsRoot"></div>
+    </section>
+  </main>
+
+  <!-- 使用普通 script 加载模块化命名空间，双击本地文件离线可运行，不依赖 HTTP 服务 -->
+  <script src="js/config-schema.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/morph-math.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/apps-data.js"></script>
+  <script src="js/phone-scene.js"></script>
+  <script src="js/anim-engine.js"></script>
+  <script src="js/gestures.js"></script>
+  <script src="js/settings-panel.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

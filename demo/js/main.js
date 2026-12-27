@@ -1,0 +1,58 @@
+// 入口装配：连接 store、手机场景、动画引擎、手势与设置面板，并绑定演示触发按钮。
+(function () {
+    const TD = window.TakeoverDemo;
+    const store = TD.createStore();
+    const scene = TD.createPhoneScene(store);
+    const animator = TD.createAnimator(scene, store);
+    TD.animator = animator;
+    TD.store = store;
+
+    TD.attachGestures(scene, store, animator);
+    const panel = TD.renderSettingsPanel(store, scene, animator);
+
+    store.subscribe(() => scene.applyPrefsToScene());
+
+    const triggers = [
+        { label: "① 开「设置」", run: () => animator.openFromIcon("settings") },
+        { label: "② 关回桌面", run: () => animator.closeToHome() },
+        { label: "③ 上滑箭头→网格", run: () => animator.simulateArrowSwipe() },
+        { label: "④ 开「Spotify」", run: () => animator.openFromIcon("spotify") },
+        { label: "⑤ 边缘长滑达标", run: () => animator.simulateLongSwipe("pass") },
+        { label: "⑥ 边缘短滑未达标", run: () => animator.simulateLongSwipe("fail") },
+    ];
+
+    const grid = document.getElementById("triggerGrid");
+    triggers.forEach((t) => {
+        const b = document.createElement("button");
+        b.className = "trigger-btn";
+        b.textContent = t.label;
+        b.addEventListener("click", t.run);
+        grid.appendChild(b);
+    });
+
+    document.getElementById("btnExport").addEventListener("click", () => panel.exportContract());
+    document.getElementById("btnReset").addEventListener("click", () => {
+        store.reset();
+        animator.cancelAll();
+        scene.showHome();
+        scene.toast("已恢复默认参数");
+    });
+    document.getElementById("btnGridPreview").addEventListener("click", () => scene.showRecents());
+    document.getElementById("btnSlow").addEventListener("click", (e) => {
+        const slow = animator.getSlowFactor() === 1;
+        animator.setSlowFactor(slow ? 0.3 : 1);
+        e.currentTarget.textContent = slow ? "0.3× 慢动作：开" : "0.3× 慢动作：关";
+        e.currentTarget.classList.toggle("primary", slow);
+    });
+
+    // 键盘快捷键：1 开设置 / 2 关桌面 / 3 箭头进网格 / 4 长滑测试
+    window.addEventListener("keydown", (e) => {
+        if (e.target && e.target.tagName === "INPUT") return;
+        if (e.key === "1") animator.openFromIcon("settings");
+        else if (e.key === "2") animator.closeToHome();
+        else if (e.key === "3") animator.simulateArrowSwipe();
+        else if (e.key === "4") animator.simulateLongSwipe("pass");
+    });
+
+    scene.toast("点击桌面图标体验新版开关过渡");
+})();

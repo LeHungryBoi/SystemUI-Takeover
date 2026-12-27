@@ -1,0 +1,40 @@
+# Takeover UI Demo（网页交互原型）
+
+不依赖任何构建工具或外网资源。直接用浏览器打开即可：
+
+- **离线直接打开**：双击 `demo/index.html`（使用普通 `<script>` 标签，不受 `file://` ES Module 限制）。
+- **本地 HTTP 打开**（可选）：在仓库根目录运行 `node demo/serve.js` 后访问 `http://127.0.0.1:8765/demo/`。
+
+## 怎么操作模拟手机（左侧）
+
+鼠标相当于手指，可以直接在手机屏幕上按/滑：
+
+| 操作 | 效果 |
+|---|---|
+| 点击桌面图标 | 打开 App：外层壳从圆形（`iconW/2` 半径）平滑扩到手机圆角矩形，内层从 66% 等比慢扩；logo 随外框长大淡出，交叉淡化进快照与真实 App |
+| 短点底部 Home 横条 | 关闭 App 回桌面：真实窗口淡入图标底色、齿轮 logo 在中心淡入并收圆；兜底锚点模式下末段平滑溶解（不画假图标跳没） |
+| 按住底部横条向上拖 | **箭头反馈**：拖动中整个 App 窗口**不移动**，底部升起小箭头；松手时若超过阈值，箭头飞向网格卡片图标位，同时 App 窗口按自身外轮廓缩进该网格卡片 |
+| 按住左/右亮蓝边缘向内横拖 | **边缘长滑**：顶部浮出进度 HUD 和黄色阈值刻度线。超过阈值（默认 80%）松手执行所选动作（默认**杀应用**：结束并从最近任务移除）；未达阈值松手执行普通返回（Back） |
+
+左侧顶部还有 6 个一键演示按钮和顶栏 **`0.3× 慢动作`** 开关（方便逐帧看清形变和交叉淡化）。键盘快捷键：`1` 开 App、`2` 关 App、`3` 上滑进网格、`4` 长滑。
+
+## 模块结构（方便单独修改）
+
+| 文件 | 职责 |
+|---|---|
+| `js/config-schema.js` | **唯一真源**：所有设置项的 key、分组、类型、默认值、范围、文案，以及 `backend` 标签（`implemented` 后端已接入 / `contract` Demo 目标契约） |
+| `js/store.js` | 响应式状态 + `localStorage` 持久化，改动实时广播给手机预览和设置面板 |
+| `js/morph-math.js` | `AppShellMorph.kt` 的逐行 JS 等价实现（`smoothRamp`、外框曲线、内层曲线、交叉淡化区间） |
+| `js/icons.js` / `js/apps-data.js` | 纯内联 SVG 图标与模拟 App 界面（离线零图片请求） |
+| `js/phone-scene.js` | 手机 DOM 场景：桌面、最近任务网格（卡片预览用等比 `scale` 渲染完整 App 界面）、外层壳节点与 toast |
+| `js/anim-engine.js` | `requestAnimationFrame` 时间线播放器（带 token 防竞态取消）：开关壳动画、其它预设对比、箭头缩进网格、长滑 HUD 与动作 |
+| `js/gestures.js` | Pointer Events 手势识别（点按、底部上拖、左右边缘横拉阈值判定） |
+| `js/settings-panel.js` | 由 `config-schema.js` 自动生成右侧设置面板（开关/滑块/分段选择），支持导出配置契约 JSON、复制 Android 字符串键值、恢复默认 |
+| `css/tokens.css` | 所有颜色、圆角、尺寸变量（改主题只改这一个文件） |
+| `css/layout.css` / `phone.css` / `settings.css` | 页面布局、手机内部样式、设置面板样式 |
+
+## 与 Android 实现对齐
+
+- 设置写入统一对应 `SharedPreferences("config")` 的 **String 值**（同 `ConfigStore.kt`）。
+- 点击 **导出配置契约 JSON** 或 **复制 Android SharedPreferences 键值** 可得到完整契约文件（`demo/` 导出的文件可直接作为后端默认值/存储映射参考）。
+- 键名与后端接入状态详见 `docs/UI_AND_GESTURE_CONTRACT.md`。

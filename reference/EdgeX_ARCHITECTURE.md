@@ -1,17 +1,17 @@
-# EdgeX Architecture Reference
+﻿# EdgeX Architecture Reference
 
 > Purpose: this file is a navigation index for understanding how the EdgeX reference implementation is built. Use it when tracing an existing EdgeX feature or looking for the original implementation pattern before changing the Takeover application.
 
 ## 1. Scope and repository layout
 
-The EdgeX source indexed here is the standalone project at `references/EdgeX/` (the directory name in this checkout is plural). Its application ID and Kotlin namespace are both `com.fan.edgex`.
+The EdgeX source indexed here is the shallow Git submodule at `reference/EdgeX/` (URL `https://github.com/fcmfcm1999/EdgeX.git`), pinned to release tag `v2.1.4` (commit `770d3f26e2a4154eba811528775a30e48b62bd21`) with `shallow = true` and no branch tracking. It is a deliberate, version-locked reference, not an automatically updated checkout; to move to a newer EdgeX release, fetch the tag shallowly inside `reference/EdgeX`, check out the new tag commit, review the diff, and commit the updated gitlink in the root repo. Its application ID and Kotlin namespace are both `com.fan.edgex`. Only EdgeX's hook/gesture capabilities and system APIs are used as reference—never its UI.
 
 Do not confuse it with the active project at the repository root:
 
 | Project | Source root | Application ID | Build inclusion |
 | --- | --- | --- | --- |
 | Takeover (active root project) | `app/` | `com.wide.takeover` | Included by the root `settings.gradle.kts` |
-| EdgeX (reference snapshot) | `references/EdgeX/app/` | `com.fan.edgex` | A separate Gradle project; not included by the root build |
+| EdgeX (reference submodule) | `reference/EdgeX/app/` | `com.fan.edgex` | A separate Gradle project; not included by the root build |
 
 The root build includes only `:app`. EdgeX has its own `settings.gradle.kts`, version catalog, `buildSrc/`, and wrapper. Its source is useful for understanding the upstream/reference design, but editing it does not change the root application's build output. For a feature in the active Takeover app, compare the reference implementation and then inspect the corresponding file under root `app/src/main/java/com/wide/takeover/`.
 
@@ -28,12 +28,11 @@ The module must be enabled in LSPosed for the `android` (System Framework) scope
 
 ### Hook bootstrap and input path
 
-Entry points:
+Entry points (v2.1.4):
 
-- `app/src/main/assets/xposed_init` names `com.fan.edgex.hook.MainHook`.
-- `hook/MainHook.kt` implements `IXposedHookLoadPackage` and `IXposedHookZygoteInit`.
-- During Zygote initialization, `ModuleRes` is initialized and `ScrollHook.install()` is called.
-- When the loaded package is `android`, `MainHook` attempts to load the premium runtime and installs hooks on `InputManagerService`.
+- Legacy Xposed API 82: `app/src/main/assets/xposed_init` names `com.fan.edgex.hook.MainHook` (`IXposedHookLoadPackage`, `IXposedHookZygoteInit`). It installs `LegacyXposedBackend` via `HookBridge.installBackend`, initializes `ModuleRes` and `ScrollHook` in Zygote, and calls `SystemServerHooks.install(lpparam.classLoader)` for package `"android"`. Takeover's own active hook still uses this legacy API 82 path (`app/src/main/assets/xposed_init` → `com.wide.takeover.hook.MainHook`).
+- Modern libxposed API 101/102: `app/src/main/resources/META-INF/xposed/java_init.list` names `com.fan.edgex.hook.LibXposedModule`, which installs the same `SystemServerHooks` through a different `HookBackend` in `HookBridge`.
+- `hook/SystemServerHooks.kt` holds the framework-agnostic `InputManagerService` hook installation (`interceptKeyBeforeQueueing`, `interceptKeyBeforeDispatching`, `filterInputEvent`, native InputFilter enabling, `setInputFilter` re-arming) via `ReflectHelper` and `HookBridge`; `hook/MainHook.kt` itself is now only the legacy entry shim. When comparing with Takeover's `MainHook.kt`, compare Takeover's inline hook logic against `SystemServerHooks.kt` plus `LegacyXposedBackend.kt`.
 
 The input hook covers multiple framework paths because keys do not all travel through the same stage:
 
@@ -224,11 +223,11 @@ Use this table as the shortest route into the codebase:
 | Update checks and notifications | `utils/UpdateChecker.kt` | `hook/UpdateCheckScheduler.kt`, `service/UpdateCheckJobService.kt`, `service/UpdateCheckReceiver.kt` |
 | Scroll injection | `hook/ScrollHook.kt` | `hook/MainHook.kt`, `hook/GestureActionDispatcher.kt` |
 
-Paths in the tables are relative to `references/EdgeX/app/src/main/java/com/fan/edgex/`, unless they begin with `premium-api/` or refer to a project-level file.
+Paths in the tables are relative to `reference/EdgeX/app/src/main/java/com/fan/edgex/`, unless they begin with `premium-api/` or refer to a project-level file.
 
 ## 10. Tests and build entry points
 
-EdgeX has JVM tests under `references/EdgeX/app/src/test/java/com/fan/edgex/` and Android/instrumented tests under `references/EdgeX/app/src/androidTest/`. Existing JVM coverage is grouped around configuration contracts, zone geometry, key interception, action queues, conditions, freezer launch policy, premium verification, notification lifecycle, overlay anchors, update checks, and utility conversions. Relevant test names include:
+EdgeX has JVM tests under `reference/EdgeX/app/src/test/java/com/fan/edgex/` and Android/instrumented tests under `reference/EdgeX/app/src/androidTest/`. Existing JVM coverage is grouped around configuration contracts, zone geometry, key interception, action queues, conditions, freezer launch policy, premium verification, notification lifecycle, overlay anchors, update checks, and utility conversions. Relevant test names include:
 
 - `config/AppConfigContractTest.kt`, `GestureZoneGeometryCalculatorTest.kt`, `ActionVisibilityPolicyTest.kt`
 - `hook/KeyManagerTest.kt`, `ActionQueueEngineTest.kt`, `ConditionEvaluatorTest.kt`, `TriggerConditionPolicyTest.kt`
@@ -240,7 +239,7 @@ EdgeX has JVM tests under `references/EdgeX/app/src/test/java/com/fan/edgex/` an
 Build EdgeX from its own project directory, not from the repository root:
 
 ```bash
-cd references/EdgeX
+cd reference/EdgeX
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleDebug
 ```
@@ -256,4 +255,5 @@ At this checkout, `buildSrc/Configs.kt` sets namespace/application ID `com.fan.e
 5. **Test pure logic at its extracted boundary.** Geometry, key state transitions, action cursors, condition evaluation, and policy helpers have JVM tests that should be extended with behavior changes.
 6. **Check Android-version-sensitive hooks.** Framework methods and InputFilter internals vary by Android release; keep reflection fallbacks and log failures when changing hook installation.
 
-For general project context and supported features, see `references/EdgeX/README.md` or `references/EdgeX/README_CN.md`. For the current Takeover application's architecture, use the root `ARCHITECTURE.md` instead.
+For general project context and supported features, see `reference/EdgeX/README.md` or `reference/EdgeX/README_CN.md`. For the current Takeover application's architecture, use the root `ARCHITECTURE.md` instead.
+

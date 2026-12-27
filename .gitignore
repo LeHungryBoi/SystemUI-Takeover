@@ -17,3 +17,6 @@ local.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# Tool-generated share bundles
+.trae-html-share-packages/

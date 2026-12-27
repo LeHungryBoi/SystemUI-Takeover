@@ -44,6 +44,17 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
 - The Launcher's pager owns edge gestures. At the first or last page, only the pager's unconsumed horizontal delta becomes an edge-pull fraction. Reversing direction consumes that pull back to zero before the pager can scroll the other way. No wallpaper-service touch callbacks, pointer-ID arbitration, velocity threshold, or content slicing are involved.
 - Visible launcher icon bounds are refreshed per page/drawer state and cleared when those anchors are no longer visible, so a stale off-screen icon cannot be selected as a transition target.
 
+## 设置界面（`ui/settings`）与 Web 原型（`/demo/`）
+
+- `MainActivity` 不再加载 EdgeX 设置主页（旧 `EdgeXApp.kt`、`HomeScreen.kt` 及仅被其引用的 `FreezerScreen` / `EdgeLightingScreen` / `FluidEffectScreen` 已删除），改为渲染自有 Material 3 深色设置界面 `TakeoverSettingsApp`（`app/src/main/java/com/wide/takeover/ui/settings/`）。
+  - `SettingsModel.kt` 是 Android 端 schema（key、默认值、分组、范围、可见条件、`backendImplemented`），所有写入走 `putConfig` → `SharedPreferences("config")` 的 String 存储并自动同步 `hook_config.properties`。
+  - `TakeoverTheme.kt` / `SettingsWidgets.kt` / `TakeoverSettingsApp.kt` 分离主题令牌、开关/滑块/分段控件卡片与五个标签页（概览 / 应用过渡 / 手势与长滑 / 最近任务 / 模块）。`backendImplemented = false` 的长滑、箭头手势等契约项会明确显示「契约预览·待接入后端」徽标，不伪装成已生效的后端功能。
+  - 原有 XML 触控区配置页（`GesturesActivity`）、冻结箱、按键映射、布局备份、网格最近任务仍可从「概览」页链接进入；网格最近任务界面本身外观保持原样（仅其宿主仍内部引用 `EdgeXTheme` 以维持编译和现有配色）。
+- `/demo/` 是无构建依赖的纯 HTML/CSS/JS 交互原型（普通 `<script>` 标签 + `window.TakeoverDemo` 命名空间，支持直接双击 `index.html` 离线运行，也可 `node demo/serve.js` 本地起服务）：
+  - `js/config-schema.js` 为 Web 端唯一配置契约源，`js/morph-math.js` 逐行对应 `AppShellMorph.kt`；设置面板由 schema 自动渲染并导出配置契约 JSON / Android 字符串键值。
+  - 模拟手机支持点图标开 App、点底部横条关 App、底部上拖小箭头（拖动中 App 窗口不动）松手缩进网格卡片、左右边缘横拉触发长滑 HUD（默认阈值 80%、默认动作杀应用，未达阈值走普通返回），并提供 `0.3× 慢动作` 预览开关。
+  - 配置键映射、`implemented` vs `contract` 状态和交互编排契约记录在 `docs/UI_AND_GESTURE_CONTRACT.md`。
+
 ## App-window transitions（App 打开与关闭过渡）
 
 - `AppTransitionHook` 仍 Hook `TransitionController.requestStartTransition` 并注入 `IRemoteTransition`。`AppTransitionPolicy` 提供四种可选预设：**Default**（默认；旧的 `seamless_morph` 也映射到 Default）、**Windows Phone**、**iPhone**、**Classic**（保留旋转角设置，仍走原有 leash matrix 路径）。

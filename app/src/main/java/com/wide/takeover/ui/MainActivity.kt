@@ -16,7 +16,7 @@ import com.wide.takeover.config.TakeoverBootstrap
 import com.wide.takeover.config.broadcastFullConfigSnapshot
 import com.wide.takeover.config.syncRuntimeEnableFlagsFromConfiguredActions
 import com.wide.takeover.service.UpdateCheckJobService
-import com.wide.takeover.ui.compose.EdgeXApp
+import com.wide.takeover.ui.settings.TakeoverSettingsApp
 import com.wide.takeover.utils.UpdateChecker
 import com.wide.takeover.utils.UpdateNotificationManager
 
@@ -32,8 +32,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
         TakeoverBootstrap.ensureBootstrapped(this)
         syncRuntimeEnableFlagsFromConfiguredActions()
@@ -46,11 +46,7 @@ class MainActivity : AppCompatActivity() {
         pendingLaunchIntent.value = intent
 
         setContent {
-            EdgeXApp(
-                launchIntent = pendingLaunchIntent.value,
-                onConsumeLaunchIntent = { pendingLaunchIntent.value = null },
-                onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
-            )
+            TakeoverSettingsApp()
         }
     }
 

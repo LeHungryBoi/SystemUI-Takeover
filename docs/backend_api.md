@@ -13,7 +13,8 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 | `bottom_swipe_up_label` | Localized `@string/action_dummy_takeover` | UI-only display label (excluded from hook snapshot) |
 | `app_transition_scale_rotate_enabled` | `"true"` by default | Enables `AppTransitionHook` and unified interactive scrub transitions |
 | `app_transition_rotation_degrees` | `"45"` (`0`–`720`) | Peak rotation angle (degrees) for App Open (`-angle -> 0`) and App Close (`0 -> +angle`) |
-| `app_transition_duration_ms` | `"380"` (`120`–`8000`) | Duration in ms for `Choreographer`-driven `SurfaceControl.Transaction` app shell morph animation |
+| `app_transition_duration_ms` | `"380"` (`120`–`8000`) | Duration in ms for `Choreographer`-driven `SurfaceControl.Transaction` app shell / card morph and Compose Recents route animation |
+| `app_close_inner_scale` | `"0.85"` (`0.5`–`1.0`) | Default close inner app slow-zoom end scale (`AppTransitionPolicy.resolveCloseInnerScale`, `AppShellMorph.DEFAULT_CLOSE_INNER_END_SCALE`); backend-only key, settings UI unchanged |
 | `launcher_home_page_index` | `"1"` (0-indexed; Page 2 default) | Default home page scrolled to by `TakeoverHomeActivity` and Home actions |
 
 ## Action Identifier: `dummy_takeover`
@@ -32,21 +33,29 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 - **Lockscreen Policy (`LockscreenActionPolicy`)**: `requiresUnlock("custom_recents") == true` (queued until unlock when keyguard is locked).
 - **Unified Destination (`TakeoverHomeActivity`)**:
   - Single-task HOME launcher (`android.intent.category.HOME`) & Recents host using `extra_home_mode` (`MODE_LAUNCHER = 0`, `MODE_RECENTS = 1`).
-  - Defaults to `RecentsViewMode.GRID` (2-column Grid Recents with Deck toggle) and Workspace Page 2 (`launcher_home_page_index = 1`) with live search, bottom dock, and page pinning.
-  - Reports icon `Rect`s and Card #0 `Rect` via `IRecentsSession.updateHomeLayoutBounds` so `AppTransitionHook` (`TransitionOriginRegistry`) and `UnifiedGestureTransitionController` morph windows continuously to/from real UI bounds.
-- **Interactive Scrub & AIDL Contracts**:
-  - `ITakeoverBridge` (`TakeoverBridgeService`, verified `SYSTEM_UID`/`"android"` caller):
+  - Defaults to `RecentsViewMode.GRID` (**2 columns left→right × 3 rows up→down**, 6 cards fitting one viewport via `RecentsGridSpec`, with Deck toggle) and Workspace Page 2 (`launcher_home_page_index = 1`) with live search, bottom dock, and page pinning.
+  - Single-task warm reuse: `openUnifiedHome` intent uses `NEW_TASK | SINGLE_TOP | NO_ANIMATION` (no `CLEAR_TOP`, manifest `clearTaskOnLaunch` removed) so existing `TakeoverHomeActivity` receives `onNewIntent` -> `HomeSceneSignal(mode, route, targetTaskId, seq)` instead of cold recreation.
+  - Intent route extras: `extra_home_transition_route` (`RecentsMotion.ROUTE_*`) and `extra_target_task_id` (target Recents card taskId for App→Recents). Compose reports its current mode via `IRecentsSession.reportHomeMode` and each card preview `Rect` via `updateRecentsCardBounds`.
+- **Route Dispatch & AIDL Contracts**:
+  - Non-interactive action dispatch (when transition enabled):
+    - `home`: foreground in Recents → `returnToLauncher` (`ROUTE_RECENTS_TO_LAUNCHER`); foreground on Takeover Home → no-op; otherwise `openUnifiedHome(MODE_LAUNCHER)` (Default close shell morph to icon/fallback anchor). Disabled transition falls back to `GLOBAL_ACTION_HOME`.
+    - `custom_recents` (`openCustomRecents`): already in Recents → `returnToLauncher`; foreground standard app → `APP_TO_RECENTS` (records `pendingAppToRecents` + pins target task at index 0 of `queryRecentTasks`); otherwise `LAUNCHER_TO_RECENTS`.
+    - `back`: foreground in Recents → `returnToLauncher` (instead of global `BACK`); elsewhere `GLOBAL_ACTION_BACK`.
+    - `GestureManager.isInteractiveTransitionAction` returns `false` for `home` and `custom_recents` so bottom `swipe_up` bound to those actions uses the above dispatcher paths instead of legacy tilt scrub.
+  - `ITakeoverBridge` (`oneway interface`, `TakeoverBridgeService`, verified `SYSTEM_UID`/`"android"` caller; `oneway` avoids Android 16 system_server non-Binder thread synchronous-transaction restriction):
     - `attachRecentsSession(sessionBinder: IBinder)`: pushes persistent `IRecentsSession` into `TakeoverSessionHolder` (which auto-registers `IHomeTransitionCallback`).
   - `IHomeTransitionCallback` (`oneway`):
     - `onScrubStart(targetMode: Int)`, `onScrubProgress(progress: Float, dragDxPx: Float, dragDyPx: Float)`, `onScrubSettle(outcome: Int)` (`OUTCOME_CANCEL_TO_APP = 0`, `OUTCOME_SETTLE_TO_RECENTS = 1`, `OUTCOME_SETTLE_TO_LAUNCHER = 2`).
   - `IRecentsSession` (UID/package-verified to `com.wide.takeover`):
     - `getTaskSnapshotBytes(taskId: Int): ByteArray?`: primary thumbnail endpoint returning pre-captured, capture-hook-cached, or on-demand `ARGB_8888` `WEBP_LOSSY` image bytes.
     - `getTaskSnapshotBuffer(taskId: Int): HardwareBuffer?`: legacy/fallback endpoint returning raw `HardwareBuffer` when byte encoding is bypassed.
-    - `switchToTask(taskId: Int): Boolean` & `switchToTaskWithBounds(taskId: Int, sourceBounds: Rect?): Boolean`: restores the task through `IActivityTaskManager.startActivityFromRecents(taskId, Bundle())` (with verified `moveTaskToFront` fallback) and records origin bounds in `TransitionOriginRegistry`.
+    - `switchToTask(taskId: Int): Boolean` & `switchToTaskWithBounds(taskId: Int, sourceBounds: Rect?): Boolean`: restores the task through `IActivityTaskManager.startActivityFromRecents(taskId, Bundle())` (with verified `moveTaskToFront` fallback). `switchToTaskWithBounds` records a `PendingOrigin` of `OriginKind.RECENTS_CARD` so `AppTransitionHook` runs `AppCardTransitionEngine` (`RECENTS_TO_APP` live expansion from the exact card preview rect instead of icon-shell crossfade).
     - `launchAppWithBounds(packageName: String?, sourceBounds: Rect?): Boolean`: launches/unfreezes the target app via `FreezerAppLauncher` after recording icon bounds in `TransitionOriginRegistry`.
     - `updateHomeLayoutBounds(iconBoundsBundle: Bundle?, firstRecentsCardBounds: Rect?)`: syncs Launcher icon bounds and Card #0 bounds into `TransitionOriginRegistry`.
     - `registerHomeCallback(callback: IBinder?)`: attaches `IHomeTransitionCallback` in `UnifiedGestureTransitionController`.
-    - `refreshRecentTasks(): List<RecentTaskItem>`: queries filtered recent tasks and pre-captures the top foreground snapshot.
+    - `refreshRecentTasks(): List<RecentTaskItem>`: queries filtered recent tasks, excluding HOME **activity classes** (`homeActivityClasses`) so packages that also declare `FallbackHome` (e.g. `com.android.settings`) are not hidden from Recents, and moves the active App→Recents target (`TransitionOriginRegistry.getAppToRecentsTaskId()`) or foreground standard task to index 0. Launch path (`openUnifiedHome`) starts the window immediately with `tasks = null` and pushes session asynchronously; tasks/thumbnails stream via Binder without blocking `system_server` main thread on snapshot pre-capture.
+    - `updateRecentsCardBounds(cardBoundsByTaskId: Bundle)`: merges `"card_<taskId>" -> Rect` entries into `TransitionOriginRegistry.getRecentsCardBounds(taskId)` (live target preview rect for `AppCardTransitionEngine` App→Recents landing).
+    - `reportHomeMode(mode: Int)`: syncs `MODE_LAUNCHER`/`MODE_RECENTS` into `TransitionOriginRegistry` from Compose navigation (button, BackHandler, local swipe, or intent); switching to `MODE_LAUNCHER` clears the pinned App→Recents task id.
     - `removeTask(taskId: Int): Boolean`
     - `clearAllTasks(): Int`
     - `getDiagnosticsReport(): String`: returns the bounded in-memory `system_server` Recent backend log (including `CaptureHook` telemetry) to the verified app caller.

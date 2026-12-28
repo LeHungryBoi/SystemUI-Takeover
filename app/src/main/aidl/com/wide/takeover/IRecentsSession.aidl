@@ -17,4 +17,6 @@ interface IRecentsSession {
     void updateHomeLayoutBounds(in Bundle iconBoundsBundle, in Rect firstRecentsCardBounds);
     void registerHomeCallback(IBinder callback);
     List<RecentTaskItem> refreshRecentTasks();
+    void updateRecentsCardBounds(in Bundle cardBoundsByTaskId);
+    void reportHomeMode(int mode);
 }

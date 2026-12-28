@@ -104,20 +104,26 @@ class AppShellMorphTest {
         val late = AppShellMorph.computeOpen(0.8f, icon, full, screenRadius, hasSnapshot = true)
         assertTrue(late.liveAlpha > 0.5f)
 
-        // Reverse order on close: live first, snapshot middle, icon last.
-        val closeMid = AppShellMorph.computeClose(0.35f, icon, full, screenRadius, hasSnapshot = true)
-        assertEquals(0f, closeMid.liveAlpha, 0.01f)
-        assertTrue(closeMid.snapshotAlpha > 0.95f)
-        assertEquals(0f, closeMid.fgAlpha, 0.001f)
+        // Demo close: live stays opaque until 0.54, then fades into icon bg and logo (no snapshot layer).
+        val closeEarly = AppShellMorph.computeClose(0.35f, icon, full, screenRadius, hasSnapshot = true)
+        assertEquals(1f, closeEarly.liveAlpha, 0.001f)
+        assertEquals(0f, closeEarly.snapshotAlpha, 0.001f)
+        assertEquals(0f, closeEarly.fgAlpha, 0.001f)
 
-        val closeLate = AppShellMorph.computeClose(0.8f, icon, full, screenRadius, hasSnapshot = true)
-        assertTrue(closeLate.fgAlpha > 0.5f)
+        val closeFade = AppShellMorph.computeClose(0.65f, icon, full, screenRadius, hasSnapshot = true)
+        assertTrue(closeFade.liveAlpha < 0.7f)
+        assertEquals(0f, closeFade.fgAlpha, 0.001f)
+
+        val closeLate = AppShellMorph.computeClose(0.99f, icon, full, screenRadius, hasSnapshot = true)
+        assertTrue(closeLate.fgAlpha > 0.95f)
+        assertEquals(0f, closeLate.liveAlpha, 0.001f)
         assertEquals(1f, closeLate.iconBgAlpha, 0.001f)
     }
 
     @Test
-    fun closeGeometryIsExactReverseOfOpenGeometry() {
-        for (t in listOf(0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f)) {
+    fun closeOuterShellMatchesOpenReverseWhileInnerSlowZoomCoversShell() {
+        for (i in 0..20) {
+            val t = i / 20f
             val openFrame = AppShellMorph.computeOpen(t, icon, full, screenRadius, hasSnapshot = true)
             val closeFrame = AppShellMorph.computeClose(1f - t, icon, full, screenRadius, hasSnapshot = true)
             assertEquals(openFrame.shellLeft, closeFrame.shellLeft, 0.01f)
@@ -125,9 +131,15 @@ class AppShellMorphTest {
             assertEquals(openFrame.shellWidth, closeFrame.shellWidth, 0.01f)
             assertEquals(openFrame.shellHeight, closeFrame.shellHeight, 0.01f)
             assertEquals(openFrame.shellCornerRadiusPx, closeFrame.shellCornerRadiusPx, 0.01f)
-            assertEquals(openFrame.innerWidth, closeFrame.innerWidth, 0.01f)
-            assertEquals(openFrame.innerHeight, closeFrame.innerHeight, 0.01f)
+            // Inner zoom is slower: at the same outer shell size it is at least as large and centered on the shell.
+            assertTrue(closeFrame.innerWidth >= openFrame.innerWidth - 0.01f)
+            assertTrue(closeFrame.innerWidth >= closeFrame.shellWidth - 0.01f)
+            assertTrue(closeFrame.innerHeight >= closeFrame.shellHeight - 0.01f)
+            assertEquals(closeFrame.shellLeft + closeFrame.shellWidth / 2f, closeFrame.fgCenterX, 0.01f)
         }
+        val mid = AppShellMorph.computeClose(0.5f, icon, full, screenRadius, hasSnapshot = false, closeInnerEndScale = 0.85f)
+        assertTrue(mid.innerWidth < full.width * 0.95f)
+        assertTrue(mid.innerWidth > full.width * 0.88f)
     }
 
     @Test

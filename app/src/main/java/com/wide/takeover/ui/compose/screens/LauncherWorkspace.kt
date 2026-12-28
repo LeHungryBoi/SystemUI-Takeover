@@ -147,7 +147,7 @@ fun LauncherWorkspace(
         }
     }
 
-    LaunchedEffect(pagerState.currentPage, appDrawerOpen, state.searchQuery.isNotBlank()) {
+    LaunchedEffect(pagerState.currentPage, appDrawerOpen, state.searchQuery.isNotBlank(), recentsVisible) {
         onClearIconBounds()
     }
 
@@ -237,10 +237,10 @@ fun LauncherWorkspace(
                 .fillMaxSize()
                 .graphicsLayer {
                     val progress = sceneProgress.coerceIn(0f, 1f)
-                    val contentScale = 1f - (progress * 0.10f)
+                    val contentScale = 1f - (progress * 0.06f)
                     scaleX = contentScale
                     scaleY = contentScale
-                    alpha = 1f - (progress * 0.48f)
+                    alpha = 1f
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -742,16 +742,16 @@ private fun LauncherAppTile(
         Box(
             modifier = Modifier
                 .size(iconSize)
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                }
                 .onGloballyPositioned { coords ->
                     val rect = coords.toWindowRectOrNull() ?: return@onGloballyPositioned
                     measuredRect = rect
                     if (reportBounds) {
                         onReportBounds(entry.packageName, rect)
                     }
+                }
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
                 },
             contentAlignment = Alignment.Center,
         ) {

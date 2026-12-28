@@ -16,7 +16,9 @@ import android.os.SystemClock
 import android.view.Choreographer
 import android.view.SurfaceControl
 import android.view.WindowManager
+import com.wide.takeover.BuildConfig
 import com.wide.takeover.config.AppConfig
+import com.wide.takeover.recents.RecentsGridSpec
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -47,9 +49,6 @@ internal object AppTransitionHook {
     private val activeAnimations = ConcurrentHashMap<IBinder, ActiveAnimation>()
 
     @Volatile
-    private var cachedRemoteTransition: Any? = null
-
-    @Volatile
     private var reflectionCache: TransitionReflection? = null
 
     private data class TransitionReflection(
@@ -62,6 +61,8 @@ internal object AppTransitionHook {
         val infoCreator: Parcelable.Creator<*>,
         val finishAsInterface: Method,
         val finishOnFinished: Method,
+        val finishTransactionCode: Int,
+        val finishDescriptor: String,
         val infoGetChanges: Method,
         val changeGetLeash: Method,
         val changeGetMode: Method,
@@ -86,15 +87,24 @@ internal object AppTransitionHook {
         val originalParent: SurfaceControl?,
         val parentOffsetX: Float,
         val parentOffsetY: Float,
+        val isHome: Boolean = false,
+    )
+
+    private data class RemoteRouteHint(
+        val appToRecents: TransitionOriginRegistry.PendingAppToRecents? = null,
+        val pendingOrigin: TransitionOriginRegistry.PendingOrigin? = null,
     )
 
     private class ActiveAnimation(
         val token: IBinder,
+        val animatedLeash: SurfaceControl,
+        val finishBinder: IBinder?,
         val finishCallback: Any?,
-        val finishMethod: Method,
+        val reflection: TransitionReflection,
         val watchdog: Runnable,
         val previewSurfaces: List<TransitionPreviewSurface>,
         val shellEngine: AppShellTransitionEngine? = null,
+        val cardEngine: AppCardTransitionEngine? = null,
         @Volatile var cancelled: Boolean = false,
         @Volatile var finished: Boolean = false,
     ) {
@@ -195,27 +205,30 @@ internal object AppTransitionHook {
         )
         if (!shouldIntercept) return
 
-        val remote = getOrCreateRemoteTransition(classLoader) ?: return
+        val candidateTaskIds = participants.map { it.taskId }.filter { it >= 0 }.toMutableSet()
+        startTaskObj?.let { task -> extractInt(task, "mTaskId", "mTaskId", -1).takeIf { it >= 0 } }?.let(candidateTaskIds::add)
+        val candidatePkgs = participants.map { it.packageName }.filter { it.isNotBlank() }.toMutableSet()
+        if (startPkg.isNotBlank()) candidatePkgs.add(startPkg)
+
+        // Bind origin hints at request time so multi-second WM handoff delays never lose the origin rect.
+        val isHomeOpenRequest = startActivityType == AppTransitionPolicy.ACTIVITY_TYPE_HOME ||
+            candidatePkgs.contains(BuildConfig.APPLICATION_ID)
+        val appToRecentsHint = if (isHomeOpenRequest) {
+            TransitionOriginRegistry.consumePendingAppToRecents()
+        } else {
+            null
+        }
+        val originHint = TransitionOriginRegistry.consumePendingOriginForCandidates(candidateTaskIds, candidatePkgs)
+        val hint = RemoteRouteHint(appToRecents = appToRecentsHint, pendingOrigin = originHint)
+
+        val remote = runCatching { buildRemoteTransition(classLoader, hint) }
+            .onFailure { t ->
+                XposedBridge.log("$TAG: AppTransitionHook buildRemoteTransition failed: ${t.javaClass.simpleName}: ${t.message}")
+            }.getOrNull() ?: return
         param.args[remoteIdx] = remote
     }
 
-    private fun getOrCreateRemoteTransition(classLoader: ClassLoader): Any? {
-        cachedRemoteTransition?.let { return it }
-        synchronized(this) {
-            cachedRemoteTransition?.let { return it }
-            val created = runCatching { buildRemoteTransition(classLoader) }
-                .onFailure { t ->
-                    val msg = "AppTransitionHook: buildRemoteTransition failed: ${t.javaClass.simpleName}: ${t.message}"
-                    XposedBridge.log("$TAG: $msg")
-                    RecentTasksDiagnostics.record(msg)
-                }
-                .getOrNull()
-            cachedRemoteTransition = created
-            return created
-        }
-    }
-
-    private fun buildRemoteTransition(classLoader: ClassLoader): Any {
+    private fun buildRemoteTransition(classLoader: ClassLoader, hint: RemoteRouteHint): Any {
         val reflection = getOrCreateReflection(classLoader)
         val iRemoteTransitionClass = Class.forName("android.window.IRemoteTransition", false, classLoader)
         val remoteTransitionClass = Class.forName("android.window.RemoteTransition", false, classLoader)
@@ -240,12 +253,12 @@ internal object AppTransitionHook {
                         val finishCallback = finishBinder?.let {
                             runCatching { reflection.finishAsInterface.invoke(null, it) }.getOrNull()
                         }
-                        startScaleRotateAnimation(token, info, tx, finishCallback, reflection)
+                        startScaleRotateAnimation(token, info, tx, finishBinder, finishCallback, reflection, hint)
                         return true
                     }
                     reflection.txMergeAnimation -> {
                         data.enforceInterface(reflection.descriptor)
-                        data.readStrongBinder() // transition
+                        val mergeToken = data.readStrongBinder()
                         if (data.readInt() != 0) {
                             reflection.infoCreator.createFromParcel(data)
                         }
@@ -260,7 +273,15 @@ internal object AppTransitionHook {
                             runCatching { reflection.finishAsInterface.invoke(null, it) }.getOrNull()
                         }
                         runCatching { tx?.close() }
-                        invokeFinishCallback(finishCallback, reflection.finishOnFinished)
+                        animHandler.post {
+                            if (mergeToken != null) {
+                                activeAnimations.remove(mergeToken)?.let { active ->
+                                    active.cancelled = true
+                                    cleanupActiveAnimation(active)
+                                }
+                            }
+                            invokeFinishCallback(finishBinder, finishCallback, reflection)
+                        }
                         return true
                     }
                     reflection.txOnTransitionConsumed -> {
@@ -290,7 +311,7 @@ internal object AppTransitionHook {
                             val finishCallback = finishBinder?.let {
                                 runCatching { reflection.finishAsInterface.invoke(null, it) }.getOrNull()
                             }
-                            startScaleRotateAnimation(token, info, tx, finishCallback, reflection)
+                            startScaleRotateAnimation(token, info, tx, finishBinder, finishCallback, reflection, hint)
                             return true
                         }
                     }
@@ -352,13 +373,15 @@ internal object AppTransitionHook {
         token: IBinder?,
         info: Any?,
         startTx: SurfaceControl.Transaction?,
+        finishBinder: IBinder?,
         finishCallback: Any?,
         reflection: TransitionReflection,
+        hint: RemoteRouteHint,
     ) {
         if (token == null || info == null) {
             runCatching { startTx?.apply() }
             runCatching { startTx?.close() }
-            invokeFinishCallback(finishCallback, reflection.finishOnFinished)
+            invokeFinishCallback(finishBinder, finishCallback, reflection)
             return
         }
 
@@ -430,6 +453,7 @@ internal object AppTransitionHook {
                 originalParent = origParentInfo?.first,
                 parentOffsetX = origParentInfo?.second ?: 0f,
                 parentOffsetY = origParentInfo?.third ?: 0f,
+                isHome = actType == AppTransitionPolicy.ACTIVITY_TYPE_HOME,
             )
         }
 
@@ -440,7 +464,7 @@ internal object AppTransitionHook {
         if (plan.kind == AppTransitionPolicy.TransitionKind.IGNORE || primary == null || primary.bounds.isEmpty) {
             runCatching { startTx?.apply() }
             runCatching { startTx?.close() }
-            invokeFinishCallback(finishCallback, reflection.finishOnFinished)
+            invokeFinishCallback(finishBinder, finishCallback, reflection)
             return
         }
 
@@ -453,11 +477,35 @@ internal object AppTransitionHook {
                 plan.kind == AppTransitionPolicy.TransitionKind.SWITCH_APP
         // Retain whether this is a launcher-icon origin even if the launcher clears its
         // live bounds immediately after dismissing the drawer to launch the app.
-        val pendingOrigin = if (transitionIsOpening) {
-            TransitionOriginRegistry.consumePendingOriginDetails(primary.packageName, primary.taskId)
+        val pendingOrigin = hint.pendingOrigin?.takeIf { transitionIsOpening || it.kind == TransitionOriginRegistry.OriginKind.RECENTS_CARD }
+            ?: if (transitionIsOpening) {
+                TransitionOriginRegistry.consumePendingOriginDetails(primary.packageName, primary.taskId)
+            } else {
+                null
+            }
+        val cardSwitchOrigin = pendingOrigin?.takeIf {
+            it.kind == TransitionOriginRegistry.OriginKind.RECENTS_CARD &&
+                (transitionIsOpening || targets.values.any { t -> t.taskId == it.taskId })
+        }
+
+        // App -> Recents: match the recorded foreground app task among closing standard task leashes.
+        val pendingRecentsEntry = hint.appToRecents
+        val appToRecentsTarget: LeashTarget? = if (pendingRecentsEntry != null) {
+            targets.values.firstOrNull { it.taskId == pendingRecentsEntry.taskId }
+                ?: targets.values.firstOrNull {
+                    it.packageName == pendingRecentsEntry.packageName && it.packageName != BuildConfig.APPLICATION_ID
+                }
         } else {
             null
         }
+        val appToRecentsTargetIndex = pendingRecentsEntry?.targetIndex ?: 0
+        val routeLabel = when {
+            appToRecentsTarget != null -> "APP_TO_RECENTS"
+            cardSwitchOrigin != null -> "RECENTS_TO_APP"
+            transitionIsOpening -> "DEFAULT_OPEN"
+            else -> "DEFAULT_CLOSE"
+        }
+        XposedBridge.log("$TAG: AppTransitionHook route=$routeLabel primary=${primary.packageName} task=${primary.taskId} plan=${plan.kind} duration=$durationMs")
         val anchorBounds = when (plan.kind) {
             AppTransitionPolicy.TransitionKind.OPEN_APP,
             AppTransitionPolicy.TransitionKind.SWITCH_APP ->
@@ -474,11 +522,64 @@ internal object AppTransitionHook {
             val previewSurfaces = mutableListOf<TransitionPreviewSurface>()
             var shellEngine: AppShellTransitionEngine? = null
             var registeredAnimation: ActiveAnimation? = null
+            var cardEngine: AppCardTransitionEngine? = null
+            var cardUnderlay: LeashTarget? = null
             runCatching {
                 val matrix = Matrix()
                 val float9 = FloatArray(9)
+                val density = resolveSystemContext()?.resources?.displayMetrics?.density ?: 2.625f
+                val cardCornerPx = RecentsGridSpec.CARD_CORNER_DP * density
 
-                if (transitionStyle == AppTransitionPolicy.TransitionStyle.DEFAULT) {
+                when {
+                    appToRecentsTarget != null -> {
+                        val appBounds = TransitionOriginRegistry.toBoundsRect(appToRecentsTarget.bounds)
+                        val fallback = RecentsGridSpec.fallbackPreviewBounds(
+                            index = appToRecentsTargetIndex,
+                            fullLeft = appBounds.left,
+                            fullTop = appBounds.top,
+                            screenWidthPx = appBounds.width,
+                            screenHeightPx = appBounds.height,
+                            density = density,
+                        )
+                        val initialCardBounds = AppTransitionPolicy.BoundsRect(
+                            fallback.left, fallback.top, fallback.right, fallback.bottom,
+                        )
+                        cardUnderlay = secondary?.takeIf { it.leash !== appToRecentsTarget.leash }
+                            ?: targets.values.firstOrNull {
+                                it.packageName == BuildConfig.APPLICATION_ID && it.leash !== appToRecentsTarget.leash
+                            }
+                        cardEngine = AppCardTransitionEngine.create(
+                            toCard = true,
+                            primaryLeash = appToRecentsTarget.leash,
+                            fullBounds = appBounds,
+                            cardBounds = initialCardBounds,
+                            targetTaskId = appToRecentsTarget.taskId,
+                            screenCornerRadiusPx = resolveScreenCornerRadiusPx(resolveSystemContext(), appBounds),
+                            cardCornerRadiusPx = cardCornerPx,
+                            txSetMatrix = reflection.txSetMatrix,
+                            txSetCornerRadius = reflection.txSetCornerRadius,
+                        )
+                    }
+                    cardSwitchOrigin != null -> {
+                        cardUnderlay = secondary?.takeIf { it.leash !== primary.leash }
+                            ?: targets.values.firstOrNull {
+                                it.packageName == BuildConfig.APPLICATION_ID && it.leash !== primary.leash
+                            }
+                        cardEngine = AppCardTransitionEngine.create(
+                            toCard = false,
+                            primaryLeash = primary.leash,
+                            fullBounds = fullBounds,
+                            cardBounds = cardSwitchOrigin.bounds,
+                            targetTaskId = primary.taskId,
+                            screenCornerRadiusPx = resolveScreenCornerRadiusPx(resolveSystemContext(), fullBounds),
+                            cardCornerRadiusPx = cardCornerPx,
+                            txSetMatrix = reflection.txSetMatrix,
+                            txSetCornerRadius = reflection.txSetCornerRadius,
+                        )
+                    }
+                }
+
+                if (cardEngine == null && transitionStyle == AppTransitionPolicy.TransitionStyle.DEFAULT) {
                     val systemContext = resolveSystemContext()
                     val realIconAnchor = anchorBounds?.takeUnless { it.isEmpty }
                     val iconBounds = realIconAnchor ?: AppShellMorph.fallbackIconAnchor(fullBounds)
@@ -501,14 +602,15 @@ internal object AppTransitionHook {
                             packageName = primary.packageName,
                             snapshotBytes = snapBytes,
                             dissolveAtEnd = !transitionIsOpening && realIconAnchor == null,
+                            closeInnerEndScale = AppTransitionPolicy.resolveCloseInnerScale(configProvider),
                             txSetMatrix = reflection.txSetMatrix,
                             txSetCornerRadius = reflection.txSetCornerRadius,
                         )
                     }
                 }
 
-                val activeShell = shellEngine
-                if (activeShell == null && transitionStyle != AppTransitionPolicy.TransitionStyle.CLASSIC) {
+                val activeShell = if (cardEngine == null) shellEngine else null
+                if (cardEngine == null && activeShell == null && transitionStyle != AppTransitionPolicy.TransitionStyle.CLASSIC) {
                     val systemContext = if (hasLauncherIconOrigin) resolveSystemContext() else null
                     val iconPreviewLayers = if (hasLauncherIconOrigin && systemContext != null) {
                         val iconSidePx = anchorBounds?.takeUnless { it.isEmpty }
@@ -548,15 +650,25 @@ internal object AppTransitionHook {
                 }
 
                 val initialTx = startTx ?: SurfaceControl.Transaction()
+                val activeCardEngine = cardEngine
                 try {
                     wallpaperLeashes.forEach { wp ->
                         if (wp.isValid) initialTx.setVisibility(wp, true)
                     }
-                    if (activeShell != null) {
+                    if (activeCardEngine != null) {
+                        cardUnderlay?.let { underlay ->
+                            if (underlay.leash.isValid) {
+                                initialTx.setVisibility(underlay.leash, true)
+                                initialTx.setLayer(underlay.leash, 100)
+                                initialTx.setAlpha(underlay.leash, 1f)
+                            }
+                        }
+                        activeCardEngine.attachInitialHierarchy(initialTx, shellLayer = 200)
+                        activeCardEngine.applyFrame(initialTx, 0f)
+                    } else if (activeShell != null) {
                         initialTx.setVisibility(primary.leash, true)
-                        if (secondary != null && secondary.leash.isValid) {
+                        if (secondary != null && secondary.leash.isValid && (transitionIsOpening || secondary.isHome)) {
                             initialTx.setVisibility(secondary.leash, true)
-                            initialTx.setLayer(secondary.leash, 100)
                             initialTx.setAlpha(secondary.leash, 1f)
                         }
                         activeShell.attachInitialHierarchy(initialTx, shellLayer = 200)
@@ -599,36 +711,60 @@ internal object AppTransitionHook {
                 }
                 val active = ActiveAnimation(
                     token = token,
+                    animatedLeash = if (appToRecentsTarget != null) appToRecentsTarget.leash else primary.leash,
+                    finishBinder = finishBinder,
                     finishCallback = finishCallback,
-                    finishMethod = reflection.finishOnFinished,
+                    reflection = reflection,
                     watchdog = watchdog,
                     previewSurfaces = previewSurfaces.toList(),
                     shellEngine = activeShell,
+                    cardEngine = activeCardEngine,
                 )
                 registeredAnimation = active
+                // A newer animation owning the same leash cancels any stale overlapping shell on it.
+                activeAnimations.entries.toList().forEach { (oldToken, old) ->
+                    if (oldToken != token && old.animatedLeash === active.animatedLeash) {
+                        activeAnimations.remove(oldToken)
+                        old.cancelled = true
+                        cleanupActiveAnimation(old)
+                    }
+                }
                 activeAnimations.put(token, active)?.let { previous ->
                     previous.cancelled = true
                     cleanupActiveAnimation(previous)
                 }
                 animHandler.postDelayed(watchdog, durationMs + 500L)
 
-                val startTimeNs = SystemClock.uptimeMillis() * 1_000_000L
+                var firstFrameTimeNs = 0L
                 val durationNs = durationMs * 1_000_000L
 
                 val callback = object : Choreographer.FrameCallback {
                     override fun doFrame(frameTimeNanos: Long) {
                         if (active.cancelled || active.finished) return
+                        if (firstFrameTimeNs == 0L) firstFrameTimeNs = frameTimeNanos
 
-                        val elapsedNs = (frameTimeNanos - startTimeNs).coerceAtLeast(0L)
+                        val elapsedNs = (frameTimeNanos - firstFrameTimeNs).coerceAtLeast(0L)
                         val fraction = (elapsedNs.toFloat() / durationNs.toFloat()).coerceIn(0f, 1f)
 
                         val frameTx = SurfaceControl.Transaction()
                         try {
-                            if (activeShell != null) {
+                            if (activeCardEngine != null) {
                                 wallpaperLeashes.forEach { wp ->
                                     if (wp.isValid) frameTx.setVisibility(wp, true)
                                 }
-                                if (secondary != null && secondary.leash.isValid) {
+                                cardUnderlay?.let { underlay ->
+                                    if (underlay.leash.isValid) {
+                                        frameTx.setVisibility(underlay.leash, true)
+                                        frameTx.setLayer(underlay.leash, 100)
+                                        frameTx.setAlpha(underlay.leash, 1f)
+                                    }
+                                }
+                                activeCardEngine.applyFrame(frameTx, fraction)
+                            } else if (activeShell != null) {
+                                wallpaperLeashes.forEach { wp ->
+                                    if (wp.isValid) frameTx.setVisibility(wp, true)
+                                }
+                                if (secondary != null && secondary.leash.isValid && (transitionIsOpening || secondary.isHome)) {
                                     frameTx.setVisibility(secondary.leash, true)
                                     frameTx.setAlpha(secondary.leash, 1f)
                                 }
@@ -682,9 +818,10 @@ internal object AppTransitionHook {
                 val registered = registeredAnimation
                 when {
                     registered == null -> {
+                        cardEngine?.finishAndRelease()
                         shellEngine?.finishAndRelease()
                         releasePreviewSurfaces(previewSurfaces)
-                        invokeFinishCallback(finishCallback, reflection.finishOnFinished)
+                        invokeFinishCallback(finishBinder, finishCallback, reflection)
                     }
                     activeAnimations[token] === registered -> completeActiveAnimation(token)
                     // A replacement or cancellation already owns cleanup and the finish callback.
@@ -930,14 +1067,16 @@ internal object AppTransitionHook {
         active.frameCallback?.let { cb ->
             runCatching { Choreographer.getInstance().removeFrameCallback(cb) }
         }
-        if (active.shellEngine != null) {
-            // Reparent leash back and hide shell in one transaction BEFORE finishCallback runs,
-            // so WM's prebuilt finish transaction sees the leash back at its original parent.
-            active.shellEngine.finishAndRelease()
-        } else {
-            releasePreviewSurfaces(active.previewSurfaces)
+        when {
+            active.cardEngine != null -> active.cardEngine.finishAndRelease()
+            active.shellEngine != null -> {
+                // Reparent leash back and hide shell in one transaction BEFORE finishCallback runs,
+                // so WM's prebuilt finish transaction sees the leash back at its original parent.
+                active.shellEngine.finishAndRelease()
+            }
+            else -> releasePreviewSurfaces(active.previewSurfaces)
         }
-        invokeFinishCallback(active.finishCallback, active.finishMethod)
+        invokeFinishCallback(active.finishBinder, active.finishCallback, active.reflection)
     }
 
     private fun resolveOriginalParent(
@@ -978,10 +1117,36 @@ internal object AppTransitionHook {
         }
     }
 
-    private fun invokeFinishCallback(finishCallback: Any?, finishMethod: Method) {
+    private fun invokeFinishCallback(
+        finishBinder: IBinder?,
+        finishCallback: Any?,
+        reflection: TransitionReflection,
+    ) {
+        if (finishBinder != null) {
+            val data = Parcel.obtain()
+            try {
+                data.writeInterfaceToken(reflection.finishDescriptor)
+                reflection.finishOnFinished.parameterTypes.forEach { type ->
+                    when (type) {
+                        java.lang.Long::class.javaPrimitiveType -> data.writeLong(0L)
+                        java.lang.Double::class.javaPrimitiveType -> data.writeDouble(0.0)
+                        java.lang.Float::class.javaPrimitiveType -> data.writeFloat(0f)
+                        else -> data.writeInt(0)
+                    }
+                }
+                if (finishBinder.transact(reflection.finishTransactionCode, data, null, IBinder.FLAG_ONEWAY)) {
+                    return
+                }
+            } catch (t: Throwable) {
+                XposedBridge.log("$TAG: AppTransitionHook oneway finish failed: ${t.javaClass.simpleName}: ${t.message}")
+            } finally {
+                runCatching { data.recycle() }
+            }
+        }
         if (finishCallback == null) return
         runCatching {
-            finishMethod.invoke(finishCallback, null, null)
+            val args = arrayOfNulls<Any?>(reflection.finishOnFinished.parameterTypes.size)
+            reflection.finishOnFinished.invoke(finishCallback, *args)
         }
     }
 
@@ -1016,6 +1181,8 @@ internal object AppTransitionHook {
             val finishOnFinished = finishInterfaceClass.methods.first { it.name == "onTransitionFinished" }
 
             val created = TransitionReflection(
+                finishTransactionCode = readStaticInt(finishStubClass, "TRANSACTION_onTransitionFinished", IBinder.FIRST_CALL_TRANSACTION),
+                finishDescriptor = readStaticString(finishStubClass, "DESCRIPTOR", "android.window.IRemoteTransitionFinishedCallback"),
                 classLoader = classLoader,
                 descriptor = descriptor,
                 txStartAnimation = txStart,

@@ -8,6 +8,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppTransitionPolicyTest {
+    @Test
+    fun closeInnerScaleResolvesDefaultAndClampsRange() {
+        val cfg = mutableMapOf<String, String>()
+        val provider: (String, String) -> String = { k, d -> cfg[k] ?: d }
+        assertEquals(0.85f, AppTransitionPolicy.resolveCloseInnerScale(provider), 0.001f)
+        cfg[AppConfig.APP_TRANSITION_CLOSE_INNER_SCALE] = "0.7"
+        assertEquals(0.7f, AppTransitionPolicy.resolveCloseInnerScale(provider), 0.001f)
+        cfg[AppConfig.APP_TRANSITION_CLOSE_INNER_SCALE] = "0.2"
+        assertEquals(0.5f, AppTransitionPolicy.resolveCloseInnerScale(provider), 0.001f)
+        cfg[AppConfig.APP_TRANSITION_CLOSE_INNER_SCALE] = "bad"
+        assertEquals(0.85f, AppTransitionPolicy.resolveCloseInnerScale(provider), 0.001f)
+    }
 
     @Test
     fun configDefaultsAndClampingWork() {

@@ -36,6 +36,7 @@ internal class AppShellTransitionEngine private constructor(
     private val snapshot: TransitionPreviewSurface?,
     private val iconFg: TransitionPreviewSurface,
     private val dissolveAtEnd: Boolean,
+    private val closeInnerEndScale: Float,
     private val txSetMatrix: Method?,
     private val txSetCornerRadius: Method?,
     private val txSetScale: Method?,
@@ -46,7 +47,15 @@ internal class AppShellTransitionEngine private constructor(
         if (opening) {
             AppShellMorph.computeOpen(rawFraction, iconBounds, fullBounds, screenCornerRadiusPx, hasSnapshot)
         } else {
-            AppShellMorph.computeClose(rawFraction, iconBounds, fullBounds, screenCornerRadiusPx, hasSnapshot, dissolveAtEnd)
+            AppShellMorph.computeClose(
+                rawFraction,
+                iconBounds,
+                fullBounds,
+                screenCornerRadiusPx,
+                hasSnapshot,
+                dissolveAtEnd,
+                closeInnerEndScale,
+            )
         }
 
     /** One-time hierarchy setup applied together with the starting transaction. */
@@ -186,7 +195,7 @@ internal class AppShellTransitionEngine private constructor(
                 restoreTx.setCrop(primaryLeash, null as Rect?)
                 txSetCornerRadius?.invoke(restoreTx, primaryLeash, 0f)
                 restoreTx.setAlpha(primaryLeash, 1f)
-                restoreTx.setVisibility(primaryLeash, true)
+                restoreTx.setVisibility(primaryLeash, opening)
 
                 if (shellContainer.isValid) {
                     restoreTx.setVisibility(shellContainer, false)
@@ -239,6 +248,7 @@ internal class AppShellTransitionEngine private constructor(
             packageName: String,
             snapshotBytes: ByteArray?,
             dissolveAtEnd: Boolean = false,
+            closeInnerEndScale: Float = AppShellMorph.DEFAULT_CLOSE_INNER_END_SCALE,
             txSetMatrix: Method?,
             txSetCornerRadius: Method?,
         ): AppShellTransitionEngine? {
@@ -299,6 +309,7 @@ internal class AppShellTransitionEngine private constructor(
                     snapshot = snap,
                     iconFg = bgPair.second,
                     dissolveAtEnd = dissolveAtEnd,
+                    closeInnerEndScale = closeInnerEndScale,
                     txSetMatrix = txSetMatrix,
                     txSetCornerRadius = txSetCornerRadius,
                     txSetScale = txSetScale,

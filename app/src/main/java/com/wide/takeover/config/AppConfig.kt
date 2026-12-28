@@ -52,6 +52,8 @@ object AppConfig {
     const val APP_TRANSITION_SCALE_ROTATE_ENABLED = "app_transition_scale_rotate_enabled"
     const val APP_TRANSITION_ROTATION_DEGREES = "app_transition_rotation_degrees"
     const val APP_TRANSITION_DURATION_MS = "app_transition_duration_ms"
+    const val APP_TRANSITION_CLOSE_INNER_SCALE = "app_close_inner_scale"
+    const val APP_TRANSITION_CLOSE_INNER_SCALE_DEFAULT = 0.85f
     const val APP_TRANSITION_STYLE = "app_transition_style"
     const val APP_TRANSITION_STYLE_DEFAULT = "default"
     const val APP_TRANSITION_STYLE_CLASSIC = "classic"

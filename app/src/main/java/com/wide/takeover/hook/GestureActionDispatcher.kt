@@ -204,10 +204,27 @@ internal class GestureActionDispatcher(
 
         when {
             action == "back" -> {
-                GlobalActionHelper.performGlobalAction(context, GlobalActionHelper.GLOBAL_ACTION_BACK)
+                if (RecentTasksController.isForegroundRecents(context)) {
+                    RecentTasksController.returnToLauncher(context, log)
+                } else {
+                    GlobalActionHelper.performGlobalAction(context, GlobalActionHelper.GLOBAL_ACTION_BACK)
+                }
             }
             action == "home" -> {
-                GlobalActionHelper.performGlobalAction(context, GlobalActionHelper.GLOBAL_ACTION_HOME)
+                if (AppTransitionPolicy.isEnabled { key, _ -> resolveConfig(key) }) {
+                    when {
+                        RecentTasksController.isForegroundRecents(context) ->
+                            RecentTasksController.returnToLauncher(context, log)
+                        RecentTasksController.isForegroundHome(context) -> Unit
+                        else -> RecentTasksController.openUnifiedHome(
+                            context,
+                            UnifiedGestureTransitionController.MODE_LAUNCHER,
+                            log,
+                        )
+                    }
+                } else {
+                    GlobalActionHelper.performGlobalAction(context, GlobalActionHelper.GLOBAL_ACTION_HOME)
+                }
             }
             action == "recent" || action == "recents" -> {
                 GlobalActionHelper.performGlobalAction(context, GlobalActionHelper.GLOBAL_ACTION_RECENTS)

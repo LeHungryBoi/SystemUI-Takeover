@@ -1,5 +1,5 @@
 package com.wide.takeover;
 
-interface ITakeoverBridge {
+oneway interface ITakeoverBridge {
     void attachRecentsSession(IBinder sessionBinder);
 }

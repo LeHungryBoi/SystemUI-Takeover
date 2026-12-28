@@ -3,8 +3,10 @@ package com.wide.takeover.ui.compose.screens
 import android.graphics.Rect
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,36 +15,47 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
+import com.example.render.LauncherWallpaperSurfaceView
+import com.wide.takeover.config.AppConfig
 import com.wide.takeover.config.TakeoverSessionHolder
+import com.wide.takeover.config.getConfigString
 import com.wide.takeover.hook.RecentTasksController
 import com.wide.takeover.hook.UnifiedGestureTransitionController
 import com.wide.takeover.recents.RecentTaskItem
+import com.wide.takeover.recents.RecentsMotion
 import com.wide.takeover.ui.LaunchableAppEntry
-import com.example.render.LauncherWallpaperSurfaceView
 import com.wide.takeover.ui.TakeoverHomeUiState
-import com.wide.takeover.ui.compose.theme.LocalEdgeXColors
 import kotlinx.coroutines.launch
 
+data class HomeSceneSignal(
+    val mode: Int,
+    val route: Int,
+    val targetTaskId: Int,
+    val seq: Long,
+)
+
+/**
+ * Unified Home + Recents scene. Scene progress [0,1] is rendered by pure frame(p) curves so
+ * forward (Launcher -> Recents) and reverse (Recents -> Launcher) share the same geometry.
+ * App <-> Recents card morphs animate their live window in SurfaceControl over the full-size,
+ * untransformed card layout rendered here (no outer Recents scale/alpha wrapper).
+ */
 @Composable
 fun TakeoverHomeScreen(
     state: TakeoverHomeUiState,
-    modeSignal: Pair<Int, Long>,
+    modeSignal: HomeSceneSignal,
     onLaunchApp: (LaunchableAppEntry, Rect?) -> Unit,
-    onSwitchTask: (RecentTaskItem, Rect?) -> Unit,
+    onSwitchTask: (RecentTaskItem, Rect?, (Boolean) -> Unit) -> Unit,
     onDismissTask: (RecentTaskItem) -> Unit,
     onClearAll: () -> Unit,
     onToggleViewMode: () -> Unit,
@@ -57,15 +70,32 @@ fun TakeoverHomeScreen(
     onClearIconBounds: () -> Unit,
     onReportIconBounds: (String, Rect) -> Unit,
     onReportFirstRecentsCardBounds: (Rect?) -> Unit,
+    onReportCardPreviewBounds: (Int, Rect) -> Unit = { _, _ -> },
+    onReportHomeMode: (Int) -> Unit = {},
 ) {
-    val colors = LocalEdgeXColors.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val dragRangePx = with(density) { 260.dp.toPx() }.coerceAtLeast(240f)
+    val transitionDurationMs = remember {
+        context.getConfigString(
+            AppConfig.APP_TRANSITION_DURATION_MS,
+            AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
+        ).toLongOrNull()?.coerceIn(120L, 8000L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
+    }
+    val routeTween = remember(transitionDurationMs) {
+        tween<Float>(durationMillis = transitionDurationMs.toInt(), easing = LinearEasing)
+    }
 
     val sceneProgress = remember {
-        Animatable(if (modeSignal.first == RecentTasksController.MODE_RECENTS) 1f else 0f)
+        Animatable(
+            if (modeSignal.mode == RecentTasksController.MODE_RECENTS &&
+                modeSignal.route == RecentsMotion.ROUTE_NONE
+            ) 1f else 0f,
+        )
     }
+    var activeMode by remember { mutableIntStateOf(modeSignal.mode) }
+    var activeRoute by remember { mutableIntStateOf(modeSignal.route) }
+    var targetTaskId by remember { mutableIntStateOf(modeSignal.targetTaskId) }
+    var cardExitTaskId by remember { mutableStateOf<Int?>(null) }
     var activeScrubMode by remember { mutableIntStateOf(RecentTasksController.MODE_RECENTS) }
 
     var wallpaperSurface by remember { mutableStateOf<LauncherWallpaperSurfaceView?>(null) }
@@ -76,12 +106,8 @@ fun TakeoverHomeScreen(
         initialPage = state.homePageIndex.coerceIn(0, pageCount - 1),
         pageCount = { pageCount },
     )
-
     val settleSpring = remember {
-        spring<Float>(
-            dampingRatio = 0.86f,
-            stiffness = Spring.StiffnessMediumLow,
-        )
+        spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
     }
 
     LaunchedEffect(pagerState, wallpaperSurface) {
@@ -101,20 +127,32 @@ fun TakeoverHomeScreen(
         }
     }
 
+    fun returnToLauncherLocal() {
+        activeRoute = RecentsMotion.ROUTE_RECENTS_TO_LAUNCHER
+        activeMode = RecentTasksController.MODE_LAUNCHER
+        cardExitTaskId = null
+        onReportHomeMode(RecentTasksController.MODE_LAUNCHER)
+        scope.launch { sceneProgress.animateTo(0f, routeTween) }
+    }
+
     LaunchedEffect(modeSignal) {
-        val (requestedMode, _) = modeSignal
-        if (requestedMode == RecentTasksController.MODE_RECENTS) {
+        cardExitTaskId = null
+        activeRoute = modeSignal.route
+        targetTaskId = modeSignal.targetTaskId
+        activeMode = modeSignal.mode
+        if (modeSignal.mode == RecentTasksController.MODE_RECENTS) {
+            onReportHomeMode(RecentTasksController.MODE_RECENTS)
             onRefreshTasks()
-            sceneProgress.animateTo(1f, settleSpring)
+            if (modeSignal.route == RecentsMotion.ROUTE_APP_TO_RECENTS) {
+                sceneProgress.snapTo(0f)
+            }
+            sceneProgress.animateTo(1f, routeTween)
         } else {
-            val wasInLauncher = sceneProgress.value < 0.08f
-            sceneProgress.animateTo(0f, settleSpring)
+            onReportHomeMode(RecentTasksController.MODE_LAUNCHER)
+            sceneProgress.animateTo(0f, routeTween)
             val homeIdx = state.homePageIndex.coerceIn(0, (state.workspacePages.size - 1).coerceAtLeast(0))
-            if (wasInLauncher && pagerState.currentPage != homeIdx) {
-                pagerState.animateScrollToPage(
-                    page = homeIdx,
-                    animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
-                )
+            if (pagerState.currentPage != homeIdx) {
+                pagerState.animateScrollToPage(homeIdx, animationSpec = tween(320))
             }
         }
     }
@@ -132,31 +170,22 @@ fun TakeoverHomeScreen(
                 }
                 is TakeoverSessionHolder.ScrubEvent.Progress -> {
                     if (activeScrubMode == RecentTasksController.MODE_RECENTS) {
-                        val mapped = (event.progress / 0.85f).coerceIn(0f, 1f)
-                        sceneProgress.snapTo(mapped)
-                    } else if (sceneProgress.value > 0f) {
-                        sceneProgress.snapTo(0f)
+                        sceneProgress.snapTo((event.progress / 0.85f).coerceIn(0f, 1f))
                     }
                 }
                 is TakeoverSessionHolder.ScrubEvent.Settle -> {
                     when (event.outcome) {
                         UnifiedGestureTransitionController.OUTCOME_SETTLE_TO_RECENTS -> {
+                            activeMode = RecentTasksController.MODE_RECENTS
+                            activeRoute = RecentsMotion.ROUTE_NONE
                             onRefreshTasks()
                             sceneProgress.animateTo(1f, settleSpring)
                         }
                         UnifiedGestureTransitionController.OUTCOME_SETTLE_TO_LAUNCHER -> {
+                            activeMode = RecentTasksController.MODE_LAUNCHER
                             sceneProgress.animateTo(0f, settleSpring)
-                            val homeIdx = state.homePageIndex.coerceIn(
-                                0,
-                                (state.workspacePages.size - 1).coerceAtLeast(0),
-                            )
-                            if (pagerState.currentPage != homeIdx) {
-                                pagerState.animateScrollToPage(homeIdx)
-                            }
                         }
-                        else -> {
-                            sceneProgress.snapTo(0f)
-                        }
+                        else -> sceneProgress.snapTo(0f)
                     }
                 }
             }
@@ -165,12 +194,8 @@ fun TakeoverHomeScreen(
 
     BackHandler {
         when {
-            sceneProgress.value > 0.15f -> {
-                scope.launch { sceneProgress.animateTo(0f, settleSpring) }
-            }
-            state.searchQuery.isNotEmpty() -> {
-                onUpdateSearchQuery("")
-            }
+            sceneProgress.value > 0.01f || activeMode == RecentTasksController.MODE_RECENTS -> returnToLauncherLocal()
+            state.searchQuery.isNotEmpty() -> onUpdateSearchQuery("")
             pagerState.currentPage != state.homePageIndex -> {
                 scope.launch {
                     pagerState.animateScrollToPage(
@@ -183,31 +208,24 @@ fun TakeoverHomeScreen(
     }
 
     val p = sceneProgress.value.coerceIn(0f, 1f)
-    val topScrimAlpha = lerp(0.14f, 0.86f, p)
-    val bottomScrimAlpha = lerp(0.24f, 0.94f, p)
+    val isAppToRecentsEntry = activeMode == RecentTasksController.MODE_RECENTS &&
+        activeRoute == RecentsMotion.ROUTE_APP_TO_RECENTS
+    val exitCardId = cardExitTaskId
+    val cardExitQ = 1f - p
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF090C12).copy(alpha = topScrimAlpha),
-                        Color(0xFF0D121B).copy(alpha = lerp(0.12f, 0.90f, p)),
-                        Color(0xFF090B10).copy(alpha = bottomScrimAlpha),
-                    ),
-                ),
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        colors.accent.copy(alpha = lerp(0.05f, 0.16f, p)),
-                        Color.Transparent,
-                    ),
-                    radius = 960f,
-                ),
-            ),
-    ) {
+    val scrimAlpha = if (exitCardId != null) {
+        RecentsMotion.MAX_SCRIM_ALPHA * (1f - RecentsMotion.smoothRamp(cardExitQ))
+    } else {
+        RecentsMotion.scrimAlpha(p)
+    }
+    val chromeAlpha = if (exitCardId != null) {
+        1f - RecentsMotion.smoothRamp((cardExitQ * 1.4f).coerceAtMost(1f))
+    } else {
+        RecentsMotion.smoothRamp(p)
+    }
+    val workspaceProgress = if (isAppToRecentsEntry || exitCardId != null) 1f else p
+
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF090C12))) {
         AndroidView(
             factory = { viewContext ->
                 LauncherWallpaperSurfaceView(viewContext).also { wallpaperSurface = it }
@@ -223,7 +241,11 @@ fun TakeoverHomeScreen(
             onUpdateSearchQuery = onUpdateSearchQuery,
             onOpenRecents = {
                 onRefreshTasks()
-                scope.launch { sceneProgress.animateTo(1f, settleSpring) }
+                activeMode = RecentTasksController.MODE_RECENTS
+                activeRoute = RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
+                targetTaskId = -1
+                onReportHomeMode(RecentTasksController.MODE_RECENTS)
+                scope.launch { sceneProgress.animateTo(1f, routeTween) }
             },
             onOpenSettings = onOpenSettings,
             onOpenLayoutBackup = onOpenLayoutBackup,
@@ -234,61 +256,86 @@ fun TakeoverHomeScreen(
             onEdgePullChanged = { wallpaperEdgeFraction = it },
             onScrubRecentsDelta = { dragAmount ->
                 scope.launch {
-                    val delta = (-dragAmount / dragRangePx)
-                    val next = (sceneProgress.value + delta).coerceIn(0f, 1f)
-                    if (sceneProgress.value <= 0.02f && next > 0.02f) {
-                        onRefreshTasks()
-                    }
-                    sceneProgress.snapTo(next)
+                    if (sceneProgress.value <= 0.02f) onRefreshTasks()
+                    activeMode = RecentTasksController.MODE_RECENTS
+                    activeRoute = RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
+                    sceneProgress.snapTo((sceneProgress.value - dragAmount / 680f).coerceIn(0f, 1f))
                 }
             },
             onScrubRecentsRelease = {
                 scope.launch {
                     if (sceneProgress.value >= 0.22f) {
                         onRefreshTasks()
-                        sceneProgress.animateTo(1f, settleSpring)
+                        sceneProgress.animateTo(1f, routeTween)
                     } else {
-                        sceneProgress.animateTo(0f, settleSpring)
+                        activeMode = RecentTasksController.MODE_LAUNCHER
+                        sceneProgress.animateTo(0f, routeTween)
                     }
                 }
             },
-            sceneProgress = p,
+            sceneProgress = workspaceProgress,
         )
 
-        if (p > 0.01f) {
+        if (activeMode == RecentTasksController.MODE_RECENTS || p > 0.001f) {
             UnifiedRecentsOverlay(
                 state = state,
-                onSwitchTask = onSwitchTask,
+                onSwitchTask = { task, rect ->
+                    if (exitCardId != null) return@UnifiedRecentsOverlay
+                    cardExitTaskId = task.taskId
+                    activeRoute = RecentsMotion.ROUTE_RECENTS_TO_APP
+                    scope.launch {
+                        sceneProgress.animateTo(0f, routeTween)
+                        if (cardExitTaskId == task.taskId && sceneProgress.value < 0.01f) {
+                            cardExitTaskId = null
+                            activeRoute = RecentsMotion.ROUTE_NONE
+                        }
+                    }
+                    onSwitchTask(task, rect) { switched ->
+                        if (!switched && cardExitTaskId == task.taskId) {
+                            cardExitTaskId = null
+                            activeRoute = RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
+                            scope.launch { sceneProgress.animateTo(1f, routeTween) }
+                        }
+                    }
+                },
                 onDismissTask = onDismissTask,
                 onClearAll = onClearAll,
                 onToggleViewMode = onToggleViewMode,
                 onExportDiagnostics = onExportDiagnostics,
-                onReturnToLauncher = {
-                    scope.launch { sceneProgress.animateTo(0f, settleSpring) }
-                },
+                onReturnToLauncher = { returnToLauncherLocal() },
                 onReportFirstCardBounds = onReportFirstRecentsCardBounds,
                 onScrubDownDelta = { dragAmount ->
                     scope.launch {
-                        val delta = dragAmount / dragRangePx
-                        sceneProgress.snapTo((sceneProgress.value - delta).coerceIn(0f, 1f))
+                        sceneProgress.snapTo((sceneProgress.value - dragAmount / 680f).coerceIn(0f, 1f))
                     }
                 },
                 onScrubDownRelease = {
                     scope.launch {
                         if (sceneProgress.value < 0.78f) {
-                            sceneProgress.animateTo(0f, settleSpring)
+                            returnToLauncherLocal()
                         } else {
-                            sceneProgress.animateTo(1f, settleSpring)
+                            sceneProgress.animateTo(1f, routeTween)
                         }
                     }
                 },
-                modifier = Modifier.graphicsLayer {
-                    val recentsScale = lerp(0.86f, 1f, p)
-                    scaleX = recentsScale
-                    scaleY = recentsScale
-                    translationY = lerp(110f, 0f, p)
-                    alpha = p
+                onReportCardPreviewBounds = onReportCardPreviewBounds,
+                cardVisualProvider = { index, taskId ->
+                    when {
+                        exitCardId != null -> RecentsMotion.cardToAppExitVisual(cardExitQ, taskId == exitCardId)
+                        activeMode == RecentTasksController.MODE_RECENTS ->
+                            RecentsMotion.enterCardVisual(
+                                sceneProgress = p,
+                                route = activeRoute,
+                                index = index,
+                                isTargetCard = isAppToRecentsEntry && taskId == targetTaskId,
+                            )
+                        else -> RecentsMotion.exitToLauncherCardVisual(p)
+                    }
                 },
+                chromeAlpha = chromeAlpha,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF0A0F18).copy(alpha = scrimAlpha)),
             )
         }
     }

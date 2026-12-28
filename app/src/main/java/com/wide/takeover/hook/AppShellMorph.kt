@@ -20,6 +20,7 @@ import kotlin.math.min
 internal object AppShellMorph {
     /** Inner content starts already this large relative to full app bounds. */
     const val INNER_START_SCALE = 0.66f
+    const val DEFAULT_CLOSE_INNER_END_SCALE = 0.85f
 
     /** Foreground logo surface side as a fraction of shell width as the border reaches full size. */
     const val FG_TARGET_RATIO = 0.80f
@@ -47,9 +48,9 @@ internal object AppShellMorph {
 
     /** On-screen fallback icon box near the dock row when launcher icon bounds are unknown. */
     fun fallbackIconAnchor(full: AppTransitionPolicy.BoundsRect): AppTransitionPolicy.BoundsRect {
-        val side = (full.width * 0.155f).coerceIn(72f, 180f)
+        val side = (full.width * 0.135f).coerceAtLeast(36f)
         val cx = full.centerX
-        val cy = full.bottom - side * 1.35f
+        val cy = full.bottom - side * 1.6f
         return AppTransitionPolicy.BoundsRect(
             left = cx - side / 2f,
             top = cy - side / 2f,
@@ -106,34 +107,35 @@ internal object AppShellMorph {
         )
     }
 
+    /**
+     * Demo close timeline: outer shell keeps smoothRamp(1 - t) shrink, inner app zooms out slowly
+     * from 1 to [closeInnerEndScale] centered on the shell and stays opaque until t=0.54, then
+     * crossfades into icon background and logo without stacking.
+     */
     fun computeClose(
         rawFraction: Float,
         iconBounds: AppTransitionPolicy.BoundsRect,
         fullBounds: AppTransitionPolicy.BoundsRect,
         screenCornerRadiusPx: Float,
-        hasSnapshot: Boolean,
+        @Suppress("UNUSED_PARAMETER") hasSnapshot: Boolean,
         dissolveAtEnd: Boolean = false,
+        closeInnerEndScale: Float = DEFAULT_CLOSE_INNER_END_SCALE,
     ): Frame {
         val t = rawFraction.coerceIn(0f, 1f)
-        // Exact spatial reverse of the open path: u runs 1 (full screen) -> 0 (icon).
         val g = geometryAt(1f - t, iconBounds, fullBounds, screenCornerRadiusPx)
-        val iconSide = min(iconBounds.width, iconBounds.height)
 
-        val liveAlpha = if (hasSnapshot) {
-            1f - smoothRamp((t - 0.08f) / 0.28f)
-        } else {
-            1f - smoothRamp((t - 0.14f) / 0.44f)
-        }
-        val snapshotAlpha = if (hasSnapshot) {
-            1f - smoothRamp((t - 0.36f) / 0.22f)
-        } else {
-            0f
-        }
-        val fgAlpha = smoothRamp((t - 0.58f) / if (hasSnapshot) 0.30f else 0.28f)
+        val pZoom = smoothRamp((t - 0.04f) / 0.96f)
+        val innerScale = lerp(1f, closeInnerEndScale.coerceIn(0.5f, 1f), pZoom)
+        val iw = fullBounds.width * innerScale
+        val ih = fullBounds.height * innerScale
+        val icx = g.shellLeft + g.shellWidth / 2f
+        val icy = g.shellTop + g.shellHeight / 2f
+
+        val liveAlpha = 1f - smoothRamp((t - 0.54f) / 0.28f)
+        val fgAlpha = smoothRamp((t - 0.82f) / 0.18f)
         val fgSide = g.shellWidth * lerp(1f, FG_TARGET_RATIO, g.shellProgress)
-
         val placeholderDissolve = if (dissolveAtEnd) {
-            1f - smoothRamp((t - 0.78f) / 0.22f)
+            1f - smoothRamp((t - 0.80f) / 0.20f)
         } else {
             1f
         }
@@ -144,15 +146,15 @@ internal object AppShellMorph {
             shellWidth = g.shellWidth,
             shellHeight = g.shellHeight,
             shellCornerRadiusPx = g.shellCornerRadiusPx,
-            innerLeft = g.innerLeft,
-            innerTop = g.innerTop,
-            innerWidth = g.innerWidth,
-            innerHeight = g.innerHeight,
+            innerLeft = icx - iw / 2f,
+            innerTop = icy - ih / 2f,
+            innerWidth = iw,
+            innerHeight = ih,
             liveAlpha = liveAlpha.coerceIn(0f, 1f),
-            snapshotAlpha = snapshotAlpha.coerceIn(0f, 1f),
+            snapshotAlpha = 0f,
             iconBgAlpha = placeholderDissolve.coerceIn(0f, 1f),
-            fgCenterX = g.shellCenterX,
-            fgCenterY = g.shellCenterY,
+            fgCenterX = icx,
+            fgCenterY = icy,
             fgSidePx = fgSide,
             fgAlpha = (fgAlpha * placeholderDissolve).coerceIn(0f, 1f),
             secondaryScale = 1f,

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,7 +58,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,12 +87,13 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.wide.takeover.R
 import com.wide.takeover.recents.RecentTaskItem
+import com.wide.takeover.recents.RecentsGridSpec
+import com.wide.takeover.recents.RecentsMotion
 import com.wide.takeover.ui.RecentsViewMode
 import com.wide.takeover.ui.TakeoverHomeUiState
 import com.wide.takeover.ui.compose.components.EdgeXIcons
 import com.wide.takeover.ui.compose.theme.LocalEdgeXColors
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -102,6 +101,7 @@ private val UnifiedCardBg = Color(0xFF151B26)
 private val UnifiedCardTopBg = Color(0xFF1C2433)
 private val UnifiedPillBg = Color(0xCC1B2230)
 private val UnifiedBorder = Color(0x29FFFFFF)
+private val DefaultCardVisual = RecentsMotion.CardVisual(1f, 1f, 0f, 1f)
 
 @Composable
 fun UnifiedRecentsOverlay(
@@ -116,6 +116,9 @@ fun UnifiedRecentsOverlay(
     onScrubDownDelta: (Float) -> Unit,
     onScrubDownRelease: () -> Unit,
     modifier: Modifier = Modifier,
+    onReportCardPreviewBounds: (Int, Rect) -> Unit = { _, _ -> },
+    cardVisualProvider: (Int, Int) -> RecentsMotion.CardVisual = { _, _ -> DefaultCardVisual },
+    chromeAlpha: Float = 1f,
 ) {
     val colors = LocalEdgeXColors.current
     val scope = rememberCoroutineScope()
@@ -164,21 +167,23 @@ fun UnifiedRecentsOverlay(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            UnifiedRecentsHud(
-                taskCount = state.tasks.size,
-                viewMode = state.viewMode,
-                isClearing = triggeringClearAll || state.isClearingAll,
-                onToggleViewMode = onToggleViewMode,
-                onClearAll = {
-                    if (state.tasks.isEmpty() || triggeringClearAll) return@UnifiedRecentsHud
-                    triggeringClearAll = true
-                    scope.launch {
-                        delay(200L)
-                        onClearAll()
-                    }
-                },
-                onExportDiagnostics = onExportDiagnostics,
-            )
+            Box(modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = chromeAlpha }) {
+                UnifiedRecentsHud(
+                    taskCount = state.tasks.size,
+                    viewMode = state.viewMode,
+                    isClearing = triggeringClearAll || state.isClearingAll,
+                    onToggleViewMode = onToggleViewMode,
+                    onClearAll = {
+                        if (state.tasks.isEmpty() || triggeringClearAll) return@UnifiedRecentsHud
+                        triggeringClearAll = true
+                        scope.launch {
+                            delay(200L)
+                            onClearAll()
+                        }
+                    },
+                    onExportDiagnostics = onExportDiagnostics,
+                )
+            }
 
             Box(
                 modifier = Modifier
@@ -208,31 +213,44 @@ fun UnifiedRecentsOverlay(
                     ) { mode ->
                         when (mode) {
                             RecentsViewMode.GRID -> {
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(2),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                BoxWithConstraints(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .widthIn(max = 720.dp),
                                 ) {
-                                    itemsIndexed(
-                                        items = state.tasks,
-                                        key = { _, item -> item.taskId },
-                                    ) { index, task ->
-                                        UnifiedGridTaskCard(
-                                            task = task,
-                                            entranceOrder = index,
-                                            thumbnail = state.thumbnails[task.taskId],
-                                            appIcon = state.appIcons[task.packageName],
-                                            isFirstCard = index == 0,
-                                            isClearing = triggeringClearAll || state.isClearingAll,
-                                            clearOrder = index,
-                                            onReportFirstCardBounds = onReportFirstCardBounds,
-                                            onSelect = { rect -> onSwitchTask(task, rect) },
-                                            onDismissTask = { onDismissTask(task) },
-                                        )
+                                    val density = LocalDensity.current
+                                    val cellHeight = with(density) {
+                                        RecentsGridSpec.cellHeightPx(maxHeight.toPx(), density.density).toDp()
+                                    }
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Fixed(RecentsGridSpec.COLUMNS),
+                                        contentPadding = PaddingValues(
+                                            horizontal = RecentsGridSpec.HORIZONTAL_PADDING_DP.dp,
+                                            vertical = RecentsGridSpec.VERTICAL_PADDING_DP.dp,
+                                        ),
+                                        horizontalArrangement = Arrangement.spacedBy(RecentsGridSpec.HORIZONTAL_GAP_DP.dp),
+                                        verticalArrangement = Arrangement.spacedBy(RecentsGridSpec.VERTICAL_GAP_DP.dp),
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) {
+                                        itemsIndexed(
+                                            items = state.tasks,
+                                            key = { _, item -> item.taskId },
+                                        ) { index, task ->
+                                            UnifiedGridTaskCard(
+                                                task = task,
+                                                visual = cardVisualProvider(index, task.taskId),
+                                                thumbnail = state.thumbnails[task.taskId],
+                                                appIcon = state.appIcons[task.packageName],
+                                                isFirstCard = index == 0,
+                                                isClearing = triggeringClearAll || state.isClearingAll,
+                                                clearOrder = index,
+                                                onReportFirstCardBounds = onReportFirstCardBounds,
+                                                onReportCardPreviewBounds = onReportCardPreviewBounds,
+                                                onSelect = { rect -> onSwitchTask(task, rect) },
+                                                onDismissTask = { onDismissTask(task) },
+                                                modifier = Modifier.height(cellHeight),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -289,41 +307,30 @@ fun UnifiedRecentsOverlay(
                 }
             }
 
-            if (state.tasks.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.recents_swipe_hint),
-                    color = Color.White.copy(alpha = 0.56f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+            Box(modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = chromeAlpha }) {
+                UnifiedRecentsBottomDock(
+                    tasks = state.tasks,
+                    icons = state.appIcons,
+                    activeIndex = pagerState.currentPage.coerceIn(0, (state.tasks.size - 1).coerceAtLeast(0)),
+                    dockListState = dockListState,
+                    onSelectDockItem = { index, task ->
+                        if (state.viewMode == RecentsViewMode.DECK) {
+                            scope.launch {
+                                pagerState.animateScrollToPage(
+                                    page = index,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
+                        } else {
+                            onSwitchTask(task, null)
+                        }
+                    },
+                    onReturnToLauncher = onReturnToLauncher,
                 )
             }
-
-            UnifiedRecentsBottomDock(
-                tasks = state.tasks,
-                icons = state.appIcons,
-                activeIndex = pagerState.currentPage.coerceIn(0, (state.tasks.size - 1).coerceAtLeast(0)),
-                dockListState = dockListState,
-                onSelectDockItem = { index, task ->
-                    if (state.viewMode == RecentsViewMode.DECK) {
-                        scope.launch {
-                            pagerState.animateScrollToPage(
-                                page = index,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioLowBouncy,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                ),
-                            )
-                        }
-                    } else {
-                        onSwitchTask(task, null)
-                    }
-                },
-                onReturnToLauncher = onReturnToLauncher,
-            )
         }
     }
 }
@@ -341,7 +348,7 @@ private fun UnifiedRecentsHud(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 14.dp, vertical = 4.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -472,40 +479,23 @@ private fun UnifiedRecentsHud(
 @Composable
 private fun UnifiedGridTaskCard(
     task: RecentTaskItem,
-    entranceOrder: Int,
+    visual: RecentsMotion.CardVisual,
     thumbnail: ImageBitmap?,
     appIcon: ImageBitmap?,
     isFirstCard: Boolean,
     isClearing: Boolean,
     clearOrder: Int,
     onReportFirstCardBounds: (Rect?) -> Unit,
+    onReportCardPreviewBounds: (Int, Rect) -> Unit,
     onSelect: (Rect?) -> Unit,
     onDismissTask: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalEdgeXColors.current
     val haptic = LocalHapticFeedback.current
+    val densityPx = LocalDensity.current.density
     val offsetY = remember(task.taskId) { Animatable(0f) }
-    var entrancePlayed by rememberSaveable(task.taskId) {
-        mutableStateOf(entranceOrder >= 6)
-    }
-    val entranceAlpha = remember(task.taskId) { Animatable(if (entrancePlayed) 1f else 0f) }
-    val entranceScale = remember(task.taskId) { Animatable(if (entrancePlayed) 1f else 0.88f) }
-    val entranceOffsetY = remember(task.taskId) { Animatable(if (entrancePlayed) 0f else 38f) }
     var cardBounds by remember(task.taskId) { mutableStateOf<Rect?>(null) }
-
-    LaunchedEffect(task.taskId) {
-        if (entrancePlayed) return@LaunchedEffect
-        // Mark before animating so a lazy item that is recycled during scrolling
-        // never replays its entrance when it returns to the viewport.
-        entrancePlayed = true
-        delay((entranceOrder.coerceAtMost(5) * 42L))
-        coroutineScope {
-            launch { entranceAlpha.animateTo(1f, animationSpec = tween(190)) }
-            launch { entranceScale.animateTo(1f, animationSpec = tween(250)) }
-            launch { entranceOffsetY.animateTo(0f, animationSpec = tween(250)) }
-        }
-    }
 
     LaunchedEffect(isClearing) {
         if (isClearing) {
@@ -517,34 +507,53 @@ private fun UnifiedGridTaskCard(
     Column(
         modifier = modifier
             .graphicsLayer {
-                translationY = offsetY.value + entranceOffsetY.value
-                scaleX = entranceScale.value
-                scaleY = entranceScale.value
-                alpha = if (isClearing) (1f + offsetY.value / 500f).coerceIn(0f, 1f) else entranceAlpha.value
+                translationY = offsetY.value + visual.translationYDp * densityPx
+                scaleX = visual.scale
+                scaleY = visual.scale
+                alpha = if (isClearing) (1f + offsetY.value / 500f).coerceIn(0f, 1f) else 1f
             }
             .fillMaxWidth(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(RecentsGridSpec.CARD_HEADER_HEIGHT_DP.dp)
+                .graphicsLayer { alpha = (visual.alpha * visual.headerAlpha).coerceIn(0f, 1f) }
+                .padding(horizontal = 6.dp),
         ) {
-            UnifiedAppIconAvatar(icon = appIcon, size = 22.dp)
+            UnifiedAppIconAvatar(icon = appIcon, size = 18.dp)
             Text(
                 text = task.label,
                 color = Color.White,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDismissTask()
+                    }
+                    .testTag("unified_grid_close_${task.taskId}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(EdgeXIcons.Abort),
+                    contentDescription = stringResource(R.string.recents_close_task_desc, task.label),
+                    tint = Color.White.copy(alpha = 0.65f),
+                    modifier = Modifier.size(13.dp),
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(14.dp),
             color = UnifiedCardBg,
             border = BorderStroke(
                 width = if (task.isCurrentTask) 1.5.dp else 1.dp,
@@ -558,12 +567,13 @@ private fun UnifiedGridTaskCard(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.68f)
+                .weight(1f)
+                .graphicsLayer { alpha = visual.alpha.coerceIn(0f, 1f) }
                 .shadow(
-                    elevation = if (task.isCurrentTask) 20.dp else 12.dp,
-                    shape = RoundedCornerShape(20.dp),
-                    ambientColor = colors.accent.copy(alpha = 0.16f),
-                    spotColor = Color.Black.copy(alpha = 0.52f),
+                    elevation = if (task.isCurrentTask) 14.dp else 8.dp,
+                    shape = RoundedCornerShape(14.dp),
+                    ambientColor = colors.accent.copy(alpha = 0.14f),
+                    spotColor = Color.Black.copy(alpha = 0.45f),
                 )
                 .onGloballyPositioned { coords ->
                     val rect = coords.toWindowRectOrNull() ?: return@onGloballyPositioned
@@ -571,44 +581,16 @@ private fun UnifiedGridTaskCard(
                     if (isFirstCard) {
                         onReportFirstCardBounds(rect)
                     }
+                    onReportCardPreviewBounds(task.taskId, rect)
                 }
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable { onSelect(cardBounds) }
                 .testTag("unified_grid_card_${task.taskId}"),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 UnifiedTaskSnapshotBody(task = task, thumbnail = thumbnail, appIcon = appIcon)
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(48.dp)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismissTask()
-                        }
-                        .testTag("unified_grid_close_${task.taskId}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xB8090C12),
-                        border = BorderStroke(1.dp, UnifiedBorder),
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(EdgeXIcons.Abort),
-                                contentDescription = stringResource(R.string.recents_close_task_desc, task.label),
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
-                }
             }
         }
-
     }
 }
 
@@ -797,6 +779,7 @@ private fun UnifiedTaskSnapshotBody(
                 bitmap = thumbnail,
                 contentDescription = task.label,
                 contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -844,7 +827,7 @@ private fun UnifiedRecentsBottomDock(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 14.dp, vertical = 5.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -860,7 +843,7 @@ private fun UnifiedRecentsBottomDock(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
                 if (tasks.isNotEmpty()) {
                     LazyRow(
@@ -872,7 +855,7 @@ private fun UnifiedRecentsBottomDock(
                         itemsIndexed(tasks, key = { _, item -> item.taskId }) { index, task ->
                             val isActive = index == activeIndex
                             val iconSize by animateDpAsState(
-                                targetValue = if (isActive) 40.dp else 32.dp,
+                                targetValue = if (isActive) 36.dp else 30.dp,
                                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                                 label = "unified_dock_icon_size",
                             )

@@ -56,9 +56,12 @@ class TakeoverHomeViewModel : ViewModel() {
     val uiState: StateFlow<TakeoverHomeUiState> = _uiState.asStateFlow()
 
     private val iconBoundsMap = ConcurrentHashMap<String, Rect>()
+    private val cardPreviewBoundsMap = ConcurrentHashMap<Int, Rect>()
 
     @Volatile
     private var firstRecentsCardBounds: Rect? = null
+
+    private var cardBoundsPushJob: Job? = null
 
     private var appsLoaded = false
     @Volatile private var appsCatalogLoaded = false
@@ -104,6 +107,20 @@ class TakeoverHomeViewModel : ViewModel() {
             TakeoverSessionHolder.attachSessionBinder(binder)
         } else if (TakeoverSessionHolder.session.value?.asBinder()?.isBinderAlive != true) {
             context.sendBroadcast(Intent(HookConfigSnapshot.ACTION_REQUEST_HOME_SESSION))
+        }
+
+        val targetTaskId = intent?.getIntExtra(RecentTasksController.EXTRA_TARGET_TASK_ID, -1) ?: -1
+        if (targetTaskId >= 0) {
+            _uiState.update { current ->
+                val idx = current.tasks.indexOfFirst { it.taskId == targetTaskId }
+                if (idx > 0) {
+                    val reordered = listOf(current.tasks[idx]) +
+                        current.tasks.filterIndexed { i, _ -> i != idx }
+                    current.copy(tasks = reordered.mapIndexed { i, t -> t.copy(isCurrentTask = i == 0) })
+                } else {
+                    current
+                }
+            }
         }
 
         val intentTasks = intent?.let(::extractTasksFromIntent)
@@ -387,15 +404,44 @@ class TakeoverHomeViewModel : ViewModel() {
         }
     }
 
+    fun reportRecentsCardPreviewBounds(taskId: Int, rect: Rect) {
+        if (rect.isEmpty) return
+        if (cardPreviewBoundsMap[taskId] == rect) return
+        cardPreviewBoundsMap[taskId] = Rect(rect)
+        scheduleCardBoundsPush()
+    }
+
+    fun reportHomeMode(mode: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val activeSession = TakeoverSessionHolder.session.value ?: return@launch
+            runCatching { activeSession.reportHomeMode(mode) }
+        }
+    }
+
+    private fun scheduleCardBoundsPush() {
+        cardBoundsPushJob?.cancel()
+        cardBoundsPushJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(32L)
+            val activeSession = TakeoverSessionHolder.session.value ?: return@launch
+            if (!activeSession.asBinder().isBinderAlive) return@launch
+            val bundle = Bundle().apply {
+                cardPreviewBoundsMap.forEach { (taskId, rect) -> putParcelable("card_$taskId", Rect(rect)) }
+            }
+            runCatching { activeSession.updateRecentsCardBounds(bundle) }
+        }
+    }
+
     fun switchToTask(
         task: RecentTaskItem,
         sourceBounds: Rect?,
         onComplete: () -> Unit,
+        onFailure: () -> Unit = {},
     ) {
+        val effectiveBounds = sourceBounds ?: cardPreviewBoundsMap[task.taskId]
         viewModelScope.launch(Dispatchers.IO) {
             val activeSession = TakeoverSessionHolder.session.value
             val switched = if (activeSession != null && activeSession.asBinder().isBinderAlive) {
-                runCatching { activeSession.switchToTaskWithBounds(task.taskId, sourceBounds) }
+                runCatching { activeSession.switchToTaskWithBounds(task.taskId, effectiveBounds) }
                     .getOrDefault(false)
             } else {
                 false
@@ -403,6 +449,8 @@ class TakeoverHomeViewModel : ViewModel() {
             withContext(Dispatchers.Main) {
                 if (switched) {
                     onComplete()
+                } else {
+                    onFailure()
                 }
             }
         }
@@ -452,6 +500,7 @@ class TakeoverHomeViewModel : ViewModel() {
                 _uiState.update { it.copy(hasSession = session != null) }
                 if (session != null && session.asBinder().isBinderAlive) {
                     scheduleBoundsPush()
+                    scheduleCardBoundsPush()
                     withContext(Dispatchers.IO) {
                         val tasks = runCatching { session.refreshRecentTasks() }.getOrNull().orEmpty()
                         applyTasks(tasks, session)

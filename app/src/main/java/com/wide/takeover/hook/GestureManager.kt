@@ -268,6 +268,9 @@ object GestureManager {
                 }
 
                 override fun isInteractiveTransitionAction(zone: String, gestureType: String, action: String): Boolean {
+                    // Home / Custom Recents use the approved demo choreographies via normal action dispatch
+                    // (Default close icon shell / App<->Recents card morph) instead of the old tilt-scrub runner.
+                    if (action == AppConfig.CUSTOM_RECENTS_ACTION || action == "home") return false
                     if (!zone.startsWith("bottom") || gestureType != "swipe_up") return false
                     if (action != AppConfig.CUSTOM_RECENTS_ACTION && action != "home") return false
                     val sysCtx = systemContext ?: return false

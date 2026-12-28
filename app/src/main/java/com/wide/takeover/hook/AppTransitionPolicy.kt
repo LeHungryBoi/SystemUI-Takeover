@@ -123,6 +123,13 @@ internal object AppTransitionPolicy {
             AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
         ).toLongOrNull()?.coerceIn(120L, 8000L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
 
+    fun resolveCloseInnerScale(resolveConfig: (String, String) -> String): Float =
+        resolveConfig(
+            AppConfig.APP_TRANSITION_CLOSE_INNER_SCALE,
+            AppConfig.APP_TRANSITION_CLOSE_INNER_SCALE_DEFAULT.toString(),
+        ).toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.5f, 1.0f)
+            ?: AppConfig.APP_TRANSITION_CLOSE_INNER_SCALE_DEFAULT
+
     // 非 Default 风格暂时下线；忽略历史配置值，避免旧偏好继续触发 glitchy 过渡。
     fun resolveStyle(@Suppress("UNUSED_PARAMETER") resolveConfig: (String, String) -> String): TransitionStyle =
         TransitionStyle.DEFAULT

@@ -21,6 +21,7 @@ object RecentTaskFilter {
         rawTasks: List<RawRecentTask>,
         homePackages: Set<String>,
         maxTasks: Int = 20,
+        homeActivityClasses: Set<String> = emptySet(),
     ): List<RecentTaskItem> {
         val seenTaskIds = HashSet<Int>()
         val filtered = ArrayList<RecentTaskItem>()
@@ -28,7 +29,11 @@ object RecentTaskFilter {
         for (task in rawTasks) {
             if (task.taskId < 0) continue
             if (task.packageName.isBlank()) continue
-            if (task.packageName in homePackages) continue
+            if (task.packageName in homePackages &&
+                (homeActivityClasses.isEmpty() || task.className in homeActivityClasses)
+            ) {
+                continue
+            }
             if (task.className in EXCLUDED_CLASSES) continue
             if (!seenTaskIds.add(task.taskId)) continue
 

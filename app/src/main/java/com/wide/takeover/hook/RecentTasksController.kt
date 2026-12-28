@@ -17,6 +17,7 @@ import com.wide.takeover.IRecentsSession
 import com.wide.takeover.recents.RawRecentTask
 import com.wide.takeover.recents.RecentTaskFilter
 import com.wide.takeover.recents.RecentTaskItem
+import com.wide.takeover.recents.RecentsMotion
 import de.robv.android.xposed.XposedHelpers
 import java.util.concurrent.ConcurrentHashMap
 
@@ -25,6 +26,8 @@ internal object RecentTasksController {
     const val EXTRA_SESSION_BUNDLE = "extra_recents_session_bundle"
     const val EXTRA_SESSION_BINDER = "extra_recents_session_binder"
     const val EXTRA_HOME_MODE = "extra_home_mode"
+    const val EXTRA_TRANSITION_ROUTE = "extra_home_transition_route"
+    const val EXTRA_TARGET_TASK_ID = "extra_target_task_id"
     const val MODE_LAUNCHER = UnifiedGestureTransitionController.MODE_LAUNCHER
     const val MODE_RECENTS = UnifiedGestureTransitionController.MODE_RECENTS
     private const val HOME_ACTIVITY_CLASS = "com.wide.takeover.ui.TakeoverHomeActivity"
@@ -35,36 +38,67 @@ internal object RecentTasksController {
     private val preCapturedEncodedSnapshots = ConcurrentHashMap<Int, EncodedSnapshot>()
 
     fun openCustomRecents(context: Context, log: (String) -> Unit) {
+        if (isForegroundRecents(context)) {
+            returnToLauncher(context, log)
+            return
+        }
         openUnifiedHome(context, MODE_RECENTS, log)
     }
 
-    fun openUnifiedHome(context: Context, mode: Int, log: (String) -> Unit) {
+    fun isForegroundHome(context: Context): Boolean =
+        resolveTopActivityComponent(context)?.className == HOME_ACTIVITY_CLASS
+
+    fun isForegroundRecents(context: Context): Boolean =
+        isForegroundHome(context) && TransitionOriginRegistry.getHomeMode() == MODE_RECENTS
+
+    fun returnToLauncher(context: Context, log: (String) -> Unit) {
+        TransitionOriginRegistry.updateHomeMode(MODE_LAUNCHER)
+        openUnifiedHome(
+            context = context,
+            mode = MODE_LAUNCHER,
+            log = log,
+            explicitRoute = RecentsMotion.ROUTE_RECENTS_TO_LAUNCHER,
+        )
+    }
+
+    fun openUnifiedHome(
+        context: Context,
+        mode: Int,
+        log: (String) -> Unit,
+        explicitRoute: Int? = null,
+    ) {
         val diagnosticLog = RecentTasksDiagnostics.beginSession(context, log)
         try {
             val atm = resolveActivityTaskManagerService(diagnosticLog)
-            if (atm == null) {
-                diagnosticLog("RecentTasks: IActivityTaskManager is unavailable")
-            } else {
-                TaskSnapshotCaptureHook.tryRegisterTaskSnapshotListener(atm)
-            }
-            TaskSnapshotCacheStore.shared.getTelemetry().forEach { line ->
-                diagnosticLog("RecentTasks: $line")
-            }
-            diagnosticLog("RecentTasks: capture-hook cache keys=${TaskSnapshotCacheStore.shared.cachedTaskIds()}")
-
-            val tasks = queryRecentTasks(context, atm, diagnosticLog)
-            diagnosticLog("RecentTasks: loaded ${tasks.size} task(s)")
-
-            TaskSnapshotBridge.resetSessionDiagnostics()
-            clearPreCapturedSnapshots()
-            preCaptureTopTask(atm, tasks.firstOrNull(), diagnosticLog)
-
             val allowedUid = resolveAppUid(context, diagnosticLog)
-            val session = createSession(context, atm, tasks.map { it.taskId }, allowedUid, diagnosticLog)
-            TakeoverHomeBridgeClient.pushSession(context, session.asBinder(), diagnosticLog)
+            val session = createSession(context, atm, emptyList(), allowedUid, diagnosticLog)
 
-            val intent = buildHomeIntent(mode = mode, tasks = tasks, sessionBinder = session.asBinder())
+            var route = explicitRoute ?: RecentsMotion.ROUTE_NONE
+            var targetTaskId = -1
+            if (mode == MODE_RECENTS && (explicitRoute == null || explicitRoute == RecentsMotion.ROUTE_APP_TO_RECENTS)) {
+                val foregroundApp = resolveForegroundStandardTask(context)
+                if (foregroundApp != null) {
+                    val (taskId, pkg) = foregroundApp
+                    targetTaskId = taskId
+                    route = RecentsMotion.ROUTE_APP_TO_RECENTS
+                    TransitionOriginRegistry.recordPendingAppToRecents(pkg, taskId, 0)
+                } else if (explicitRoute == null) {
+                    route = RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
+                }
+            } else if (mode == MODE_RECENTS && explicitRoute == RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS) {
+                route = RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
+            }
+            TransitionOriginRegistry.updateHomeMode(mode)
+            val intent = buildHomeIntent(
+                mode = mode,
+                tasks = null,
+                sessionBinder = session.asBinder(),
+                route = route,
+                targetTaskId = targetTaskId,
+            )
+            // Start the window transition immediately; tasks and snapshots stream over Binder asynchronously.
             context.startActivity(intent)
+            TakeoverHomeBridgeClient.pushSession(context, session.asBinder(), diagnosticLog)
         } catch (t: Throwable) {
             diagnosticLog(
                 "openUnifiedHome failed: ${t.javaClass.simpleName}: ${t.message}\n" +
@@ -136,6 +170,8 @@ internal object RecentTasksController {
         mode: Int,
         tasks: List<RecentTaskItem>?,
         sessionBinder: IBinder,
+        route: Int = RecentsMotion.ROUTE_NONE,
+        targetTaskId: Int = -1,
     ): Intent {
         val sessionBundle = Bundle().apply {
             putBinder(EXTRA_SESSION_BINDER, sessionBinder)
@@ -146,10 +182,11 @@ internal object RecentTasksController {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_NO_ANIMATION,
             )
             putExtra(EXTRA_HOME_MODE, mode)
+            putExtra(EXTRA_TRANSITION_ROUTE, route)
+            putExtra(EXTRA_TARGET_TASK_ID, targetTaskId)
             if (tasks != null) {
                 putParcelableArrayListExtra(EXTRA_TASKS, ArrayList(tasks))
             }
@@ -336,6 +373,16 @@ internal object RecentTasksController {
             return switchToTask(taskId)
         }
 
+        override fun updateRecentsCardBounds(cardBoundsByTaskId: Bundle?) {
+            if (!isAllowedCaller(context, allowedUid, "updateRecentsCardBounds", log)) return
+            TransitionOriginRegistry.updateRecentsCardBounds(cardBoundsByTaskId)
+        }
+
+        override fun reportHomeMode(mode: Int) {
+            if (!isAllowedCaller(context, allowedUid, "reportHomeMode", log)) return
+            TransitionOriginRegistry.updateHomeMode(mode)
+        }
+
         override fun launchAppWithBounds(packageName: String?, sourceBounds: Rect?): Boolean {
             if (!isAllowedCaller(context, allowedUid, "launchAppWithBounds", log)) return false
             val pkg = packageName?.trim().orEmpty()
@@ -374,13 +421,7 @@ internal object RecentTasksController {
             if (!isAllowedCaller(context, allowedUid, "refreshRecentTasks", log)) return emptyList()
             val token = Binder.clearCallingIdentity()
             return try {
-                val tasks = queryRecentTasks(context, atm, log)
-                tasks.firstOrNull()?.let { top ->
-                    if (TaskSnapshotCacheStore.shared.get(top.taskId) == null) {
-                        preCaptureTopTask(atm, top, log)
-                    }
-                }
-                tasks
+                queryRecentTasks(context, atm, log)
             } catch (t: Throwable) {
                 log("refreshRecentTasks failed: ${t.javaClass.simpleName}: ${t.message}")
                 emptyList()
@@ -419,6 +460,34 @@ internal object RecentTasksController {
     } catch (t: Throwable) {
         log("RecentTasks: could not resolve app UID: ${t.javaClass.simpleName}: ${t.message}")
         -1
+    }
+
+    private fun resolveTopActivityComponent(context: Context): ComponentName? {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
+        return try {
+            @Suppress("DEPRECATION")
+            val info = am.getRunningTasks(1)?.firstOrNull()
+            info?.topActivity ?: info?.baseIntent?.component
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun resolveForegroundStandardTask(context: Context): Pair<Int, String>? {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
+        return try {
+            @Suppress("DEPRECATION")
+            val info = am.getRunningTasks(1)?.firstOrNull() ?: return null
+            val comp = info.topActivity ?: info.baseIntent?.component ?: return null
+            if (comp.packageName == BuildConfig.APPLICATION_ID) return null
+            val actType = runCatching {
+                (XposedHelpers.callMethod(info, "getActivityType") as? Number)?.toInt()
+            }.getOrNull() ?: -1
+            if (actType == AppTransitionPolicy.ACTIVITY_TYPE_HOME) return null
+            Pair(info.taskId, comp.packageName)
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -486,6 +555,7 @@ internal object RecentTasksController {
 
         val pm = context.packageManager
         val homePackages = getHomeLauncherPackages(context)
+        val homeActivityClasses = getHomeActivityClasses(context)
         val rawTasks = rawInfos.mapNotNull { info ->
             if (info == null) return@mapNotNull null
             val taskId = extractIntField(info, "taskId", "persistentId", "id")
@@ -514,7 +584,26 @@ internal object RecentTasksController {
             )
         }
 
-        return RecentTaskFilter.filterTasks(rawTasks, homePackages, MAX_TASKS)
+        val filtered = RecentTaskFilter.filterTasks(rawTasks, homePackages, MAX_TASKS, homeActivityClasses)
+        val pinnedTaskId = TransitionOriginRegistry.getAppToRecentsTaskId()
+        val pinnedIndex = if (pinnedTaskId >= 0) filtered.indexOfFirst { it.taskId == pinnedTaskId } else -1
+        val fg = if (pinnedIndex >= 0) null else resolveForegroundStandardTask(context)
+        val foregroundIndex = if (pinnedIndex >= 0) {
+            pinnedIndex
+        } else if (fg != null) {
+            filtered.indexOfFirst { it.taskId == fg.first }.takeIf { it >= 0 }
+                ?: filtered.indexOfFirst { it.packageName == fg.second }
+        } else {
+            -1
+        }
+        val ordered = if (foregroundIndex > 0) {
+            val mutable = filtered.toMutableList()
+            val fgItem = mutable.removeAt(foregroundIndex)
+            listOf(fgItem) + mutable
+        } else {
+            filtered
+        }
+        return ordered.mapIndexed { index, item -> item.copy(isCurrentTask = index == 0) }
     }
 
     private fun extractList(parceled: Any?): List<*> = when (parceled) {
@@ -583,6 +672,17 @@ internal object RecentTasksController {
     private fun currentUserId(): Int = runCatching {
         XposedHelpers.callStaticMethod(ActivityManager::class.java, "getCurrentUser") as Int
     }.getOrDefault(0)
+
+    private fun getHomeActivityClasses(context: Context): Set<String> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return try {
+            context.packageManager.queryIntentActivities(intent, 0)
+                .mapNotNull { it.activityInfo?.name }
+                .toSet()
+        } catch (_: Throwable) {
+            emptySet()
+        }
+    }
 
     private fun getHomeLauncherPackages(context: Context): Set<String> {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

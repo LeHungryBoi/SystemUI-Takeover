@@ -11,22 +11,42 @@ import java.util.concurrent.ConcurrentHashMap
  * plus short-lived launch/switch origins so AppTransitionHook can morph directly from/to them.
  */
 internal object TransitionOriginRegistry {
-    private const val ORIGIN_TTL_MS = 2_000L
+    private const val ORIGIN_TTL_MS = 10_000L
+
+    enum class OriginKind { ICON, RECENTS_CARD }
 
     data class PendingOrigin(
         val packageName: String?,
         val taskId: Int?,
         val bounds: AppTransitionPolicy.BoundsRect,
         val recordedAtMs: Long,
+        val kind: OriginKind = OriginKind.ICON,
+    )
+
+    data class PendingAppToRecents(
+        val packageName: String?,
+        val taskId: Int,
+        val targetIndex: Int,
+        val recordedAtMs: Long,
     )
 
     private val iconBounds = ConcurrentHashMap<String, AppTransitionPolicy.BoundsRect>()
+    private val recentsCardBounds = ConcurrentHashMap<Int, AppTransitionPolicy.BoundsRect>()
 
     @Volatile
     private var firstRecentsCardBounds: AppTransitionPolicy.BoundsRect? = null
 
     @Volatile
     private var pendingOrigin: PendingOrigin? = null
+
+    @Volatile
+    private var pendingAppToRecents: PendingAppToRecents? = null
+
+    @Volatile
+    private var homeMode: Int = 0
+
+    @Volatile
+    private var appToRecentsTaskId: Int = -1
 
     fun updateLayoutBounds(iconBoundsBundle: Bundle?, firstCardRect: Rect?) {
         if (iconBoundsBundle != null) {
@@ -49,6 +69,33 @@ internal object TransitionOriginRegistry {
         }
     }
 
+    fun updateRecentsCardBounds(bundle: Bundle?) {
+        if (bundle == null) return
+        val next = HashMap<Int, AppTransitionPolicy.BoundsRect>()
+        for (key in bundle.keySet()) {
+            if (!key.startsWith("card_")) continue
+            val taskId = key.removePrefix("card_").toIntOrNull() ?: continue
+            val rect = readRect(bundle, key) ?: continue
+            val bounds = toBoundsRect(rect)
+            if (!bounds.isEmpty) next[taskId] = bounds
+        }
+        if (next.isNotEmpty()) {
+            recentsCardBounds.clear()
+            recentsCardBounds.putAll(next)
+        }
+    }
+
+    fun getRecentsCardBounds(taskId: Int): AppTransitionPolicy.BoundsRect? = recentsCardBounds[taskId]
+
+    fun updateHomeMode(mode: Int) {
+        homeMode = mode
+        if (mode != 1) appToRecentsTaskId = -1
+    }
+
+    fun getAppToRecentsTaskId(): Int = appToRecentsTaskId
+
+    fun getHomeMode(): Int = homeMode
+
     fun recordPendingLaunch(packageName: String?, sourceBounds: Rect?, nowMs: Long = SystemClock.uptimeMillis()) {
         val bounds = sourceBounds?.let(::toBoundsRect) ?: return
         if (bounds.isEmpty) return
@@ -57,18 +104,68 @@ internal object TransitionOriginRegistry {
             taskId = null,
             bounds = bounds,
             recordedAtMs = nowMs,
+            kind = OriginKind.ICON,
         )
     }
 
-    fun recordPendingTaskSwitch(taskId: Int, sourceBounds: Rect?, nowMs: Long = SystemClock.uptimeMillis()) {
+    fun recordPendingTaskSwitch(
+        taskId: Int,
+        sourceBounds: Rect?,
+        packageName: String? = null,
+        nowMs: Long = SystemClock.uptimeMillis(),
+    ) {
         val bounds = sourceBounds?.let(::toBoundsRect) ?: return
         if (bounds.isEmpty) return
         pendingOrigin = PendingOrigin(
-            packageName = null,
+            packageName = packageName,
             taskId = taskId,
             bounds = bounds,
             recordedAtMs = nowMs,
+            kind = OriginKind.RECENTS_CARD,
         )
+    }
+
+    fun recordPendingAppToRecents(
+        packageName: String?,
+        taskId: Int,
+        targetIndex: Int,
+        nowMs: Long = SystemClock.uptimeMillis(),
+    ) {
+        pendingAppToRecents = PendingAppToRecents(packageName, taskId, targetIndex, nowMs)
+        appToRecentsTaskId = taskId
+    }
+
+    fun peekPendingAppToRecents(nowMs: Long = SystemClock.uptimeMillis()): PendingAppToRecents? {
+        val entry = pendingAppToRecents ?: return null
+        if (nowMs - entry.recordedAtMs > ORIGIN_TTL_MS) {
+            pendingAppToRecents = null
+            return null
+        }
+        return entry
+    }
+
+    fun consumePendingAppToRecents(): PendingAppToRecents? {
+        val entry = peekPendingAppToRecents() ?: return null
+        pendingAppToRecents = null
+        return entry
+    }
+
+    fun consumePendingOriginForCandidates(
+        taskIds: Set<Int>,
+        packages: Set<String>,
+        nowMs: Long = SystemClock.uptimeMillis(),
+    ): PendingOrigin? {
+        val current = pendingOrigin ?: return null
+        if (nowMs - current.recordedAtMs > ORIGIN_TTL_MS) {
+            pendingOrigin = null
+            return null
+        }
+        val matchesTask = current.taskId != null && current.taskId in taskIds
+        val matchesPkg = current.kind == OriginKind.ICON &&
+            !current.packageName.isNullOrBlank() && current.packageName in packages
+        if (!matchesTask && !matchesPkg) return null
+        pendingOrigin = null
+        return current
     }
 
     fun consumePendingOriginDetails(
@@ -82,7 +179,8 @@ internal object TransitionOriginRegistry {
             return null
         }
         val matchesTask = current.taskId != null && current.taskId == taskId
-        val matchesPkg = !current.packageName.isNullOrBlank() && current.packageName == packageName
+        val matchesPkg = current.kind == OriginKind.ICON &&
+            !current.packageName.isNullOrBlank() && current.packageName == packageName
         return if (matchesTask || matchesPkg) {
             pendingOrigin = null
             current
@@ -98,11 +196,9 @@ internal object TransitionOriginRegistry {
     ): AppTransitionPolicy.BoundsRect? =
         consumePendingOriginDetails(packageName, taskId, nowMs)?.bounds
 
-    fun getIconBounds(packageName: String): AppTransitionPolicy.BoundsRect? =
-        iconBounds[packageName]
+    fun getIconBounds(packageName: String): AppTransitionPolicy.BoundsRect? = iconBounds[packageName]
 
-    fun getFirstRecentsCardBounds(): AppTransitionPolicy.BoundsRect? =
-        firstRecentsCardBounds
+    fun getFirstRecentsCardBounds(): AppTransitionPolicy.BoundsRect? = firstRecentsCardBounds
 
     fun toBoundsRect(rect: Rect): AppTransitionPolicy.BoundsRect =
         AppTransitionPolicy.BoundsRect(

@@ -18,6 +18,8 @@ import com.wide.takeover.R
 import com.wide.takeover.config.AppConfig
 import com.wide.takeover.config.getConfigString
 import com.wide.takeover.hook.RecentTasksController
+import com.wide.takeover.recents.RecentsMotion
+import com.wide.takeover.ui.compose.screens.HomeSceneSignal
 import com.wide.takeover.ui.compose.screens.TakeoverHomeScreen
 import com.wide.takeover.ui.compose.theme.EdgeXAccent
 import com.wide.takeover.ui.compose.theme.EdgeXTheme
@@ -31,7 +33,9 @@ import java.util.Locale
 class TakeoverHomeActivity : ComponentActivity() {
 
     private val viewModel: TakeoverHomeViewModel by viewModels()
-    private val modeSignal = mutableStateOf(RecentTasksController.MODE_LAUNCHER to 0L)
+    private val modeSignal = mutableStateOf(
+        HomeSceneSignal(RecentTasksController.MODE_LAUNCHER, RecentsMotion.ROUTE_NONE, -1, 0L),
+    )
     private val signalSeq = mutableLongStateOf(0L)
     private var pendingDiagnosticsReport: String? = null
 
@@ -95,10 +99,16 @@ class TakeoverHomeActivity : ComponentActivity() {
                     onLaunchApp = { entry, rect ->
                         viewModel.launchApp(this@TakeoverHomeActivity, entry, rect)
                     },
-                    onSwitchTask = { task, rect ->
-                        viewModel.switchToTask(task, rect) {
-                            viewModel.refreshTasks(forceRefresh = true)
-                        }
+                    onSwitchTask = { task, rect, onResult ->
+                        viewModel.switchToTask(
+                            task = task,
+                            sourceBounds = rect,
+                            onComplete = {
+                                viewModel.refreshTasks(forceRefresh = true)
+                                onResult(true)
+                            },
+                            onFailure = { onResult(false) },
+                        )
                     },
                     onDismissTask = { task -> viewModel.dismissTask(task) },
                     onClearAll = { viewModel.clearAllTasks(onComplete = {}) },
@@ -139,6 +149,8 @@ class TakeoverHomeActivity : ComponentActivity() {
                     onClearIconBounds = { viewModel.clearIconBounds() },
                     onReportIconBounds = { pkg, rect -> viewModel.reportIconBounds(pkg, rect) },
                     onReportFirstRecentsCardBounds = { rect -> viewModel.reportFirstRecentsCardBounds(rect) },
+                    onReportCardPreviewBounds = { taskId, rect -> viewModel.reportRecentsCardPreviewBounds(taskId, rect) },
+                    onReportHomeMode = { mode -> viewModel.reportHomeMode(mode) },
                 )
             }
         }
@@ -156,8 +168,16 @@ class TakeoverHomeActivity : ComponentActivity() {
             RecentTasksController.EXTRA_HOME_MODE,
             RecentTasksController.MODE_LAUNCHER,
         ) ?: RecentTasksController.MODE_LAUNCHER
+        val defaultRoute = if (mode == RecentTasksController.MODE_RECENTS) {
+            RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
+        } else {
+            RecentsMotion.ROUTE_NONE
+        }
+        val route = intent?.getIntExtra(RecentTasksController.EXTRA_TRANSITION_ROUTE, defaultRoute)
+            ?: defaultRoute
+        val targetTaskId = intent?.getIntExtra(RecentTasksController.EXTRA_TARGET_TASK_ID, -1) ?: -1
         signalSeq.longValue += 1L
-        modeSignal.value = mode to signalSeq.longValue
+        modeSignal.value = HomeSceneSignal(mode, route, targetTaskId, signalSeq.longValue)
     }
 
     private fun exportDiagnostics() {

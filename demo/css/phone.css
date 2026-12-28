@@ -40,16 +40,20 @@
 .home-clock-widget .wc-date { font-size: 12px; opacity: .85; margin-top: 2px; }
 .home-clock-widget .wc-weather { text-align: right; font-size: 13px; }
 
+.home-pages-viewport { position: relative; width: 100%; height: 480px; overflow: hidden; }
+#homePagesTrack { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; }
+.home-page { position: absolute; top: 0; width: 100%; height: 100%; }
 .icon-grid {
   display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 20px; column-gap: 12px;
   padding: 4px 22px;
 }
 .icon-cell { display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer; border: 0; background: none; color: #fff; padding: 0; }
 .icon-cell .label { font-size: 11px; color: rgba(255,255,255,.92); text-shadow: 0 1px 4px rgba(0,0,0,.5); max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.icon-cell:hover .adaptive-icon { transform: scale(1.05); }
+/* 不用 transform 做 hover 放大，避免量取的图标矩形与真实落点错位 */
+.icon-cell:hover .adaptive-icon { filter: brightness(1.12); }
 .adaptive-icon {
   width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
-  box-shadow: 0 5px 14px rgba(0,0,0,.28); transition: transform .15s;
+  box-shadow: 0 5px 14px rgba(0,0,0,.28); transition: filter .15s;
 }
 .adaptive-icon .icon-svg { width: 62%; height: 62%; }
 .icon-cell .adaptive-icon.rounded-sq { border-radius: 14px; }
@@ -60,8 +64,8 @@
 }
 .dock-row .adaptive-icon { width: 50px; height: 50px; }
 .dock-cell { border: 0; background: none; padding: 0; cursor: pointer; }
-.page-dots { position: absolute; bottom: 30px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
-.page-dots span { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.35); }
+.page-dots { position: absolute; bottom: 122px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; z-index: 8; }
+.page-dots span { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.35); cursor: pointer; transition: width .2s, background .2s; }
 .page-dots span.active { background: #fff; width: 16px; border-radius: 4px; }
 
 .gesture-bar-zone { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; z-index: 68; cursor: grab; }
@@ -127,20 +131,21 @@
 .photo-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; padding: 0 4px; }
 .photo-tile { aspect-ratio: 1; border-radius: 6px; }
 
-/* 动画壳层（打开/关闭） */
+/* 动画壳层（打开/关闭）：首末帧与真图标完全一致（同色底、同 62% 前景、同圆角、无额外投影） */
 #shellOverlay { position: absolute; inset: 0; z-index: 30; pointer-events: none; display: none; }
-#shellOuter { position: absolute; overflow: hidden; transform-origin: 0 0; box-shadow: 0 18px 48px rgba(0,0,0,.36); will-change: transform, width, height, clip-path; }
+#shellOuter { position: absolute; overflow: hidden; transform-origin: 0 0; box-shadow: none; will-change: transform, width, height, clip-path; }
 #shellOuter > .shell-bg, #shellOuter > .shell-snap, #shellOuter > .shell-live { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #shellOuter > .shell-bg { display: grid; place-items: center; }
 #shellFg { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: grid; place-items: center; }
-#shellFg .icon-svg { width: 64%; height: 64%; }
+#shellFg .icon-svg { width: 62%; height: 62%; }
 
 /* 最近任务网格 */
 #layerRecents { z-index: 15; display: none; background: rgba(10, 15, 24, .72); backdrop-filter: blur(8px); padding: 48px 14px 40px; }
 .recents-hdr { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px 14px; color: #fff; }
 .recents-hdr h4 { margin: 0; font-size: 20px; font-weight: 800; }
 .recents-clear { background: rgba(255,255,255,.12); border: 0; color: #fff; border-radius: 999px; padding: 6px 12px; font-size: 11.5px; }
-.recents-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-height: 730px; overflow-y: auto; padding-bottom: 20px; }
+.recents-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-height: 730px; overflow-y: auto; padding-bottom: 20px; scrollbar-width: none; }
+.recents-grid::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .recents-grid.cols-3 { grid-template-columns: repeat(3, 1fr); gap: 9px; }
 .recents-card { background: #1d2430; border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,.1); position: relative; cursor: pointer; }
 .rc-head { display: flex; align-items: center; gap: 7px; padding: 9px 10px; color: #fff; font-size: 12px; font-weight: 600; }

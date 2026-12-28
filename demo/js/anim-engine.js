@@ -1,4 +1,4 @@
-// 动画引擎：外层壳开关、预设对比、底部箭头拖动与窗口缩进网格卡片、边缘长滑 HUD 与动作执行。
+// 动画编排引擎：像素级图标锚点开关壳、多页桌面滑动、四方向空间连续最近任务过渡，以及手势确认后的动作分发。
 (function () {
     const TD = (window.TakeoverDemo = window.TakeoverDemo || {});
 
@@ -11,9 +11,10 @@
         const nextToken = () => ++token;
         const isCurrent = (t) => t === token;
 
-        function run(durationMs, onFrame) {
-            const my = nextToken();
-            const scaledDuration = Math.max(40, durationMs * slowFactor);
+        // 不自动递增 token 的时间线播放（同一手势的子步骤与并行动画共享 token）；首帧同步绘制
+        function runWithToken(my, durationMs, onFrame) {
+            const scaledDuration = Math.max(30, durationMs * slowFactor);
+            onFrame(0);
             return new Promise((resolve) => {
                 const start = performance.now();
                 function step(now) {
@@ -27,27 +28,36 @@
             });
         }
 
-        function resetInkGroup(group) {
-            group.removeAttribute("transform");
-            group.style.opacity = "0";
-        }
+        const ink = TD.createInkFeedback(scene, store, runWithToken);
 
-        // 立即取消正在播放的时间线（不推进最后一帧）
-        function cancelAll() {
-            token++;
+        // 新路由开始前的幂等整理：只恢复当前逻辑态应有的图层，不把未完成的临时态硬切回另一屏
+        function stabilizeBeforeRoute() {
             el.shellOverlay.style.display = "none";
             el.shellOverlay.style.opacity = "1";
-            resetInkGroup(el.inkBottom);
-            resetInkGroup(el.inkSide);
-            el.inkBottom.classList.remove("recents");
-            el.inkSide.classList.remove("reached", "bg-mode");
-            el.layerHome.style.transform = "";
-            el.layerHome.style.display = "block";
+            scene.restoreAllAnchors();
+            if (scene.state.mode === "app") {
+                el.layerHome.style.display = "none";
+                if (scene.state.currentApp) el.layerAppSettled.innerHTML = TD.apps.renderScreen(scene.state.currentApp);
+                el.layerAppSettled.style.display = "block";
+                el.layerRecents.style.display = "none";
+                scene.resetRecentsStyles();
+            } else if (scene.state.mode === "recents") {
+                el.layerRecents.style.display = "block";
+                el.layerRecents.querySelectorAll(".rc-preview").forEach((pv) => { pv.style.visibility = ""; });
+            }
+        }
+
+        function cancelAll() {
+            nextToken();
+            el.shellOverlay.style.display = "none";
+            el.shellOverlay.style.opacity = "1";
+            ink.resetBottom();
+            ink.resetSide();
+            scene.restoreAllAnchors();
+            if (scene.state.mode === "home") scene.setHomeScale(1);
         }
 
         function prepareShell(appId, withSnapshot) {
-            el.shellOuter.style.transformOrigin = "0 0";
-            el.shellOverlay.style.opacity = "1";
             const app = TD.apps.byId(appId);
             el.shellBg.innerHTML = "";
             el.shellBg.style.background = app.bg;
@@ -58,6 +68,7 @@
             el.shellSnap.innerHTML = withSnapshot ? TD.apps.renderScreen(appId) : "";
             el.shellLive.innerHTML = TD.apps.renderScreen(appId);
             el.shellOverlay.style.display = "block";
+            el.shellOverlay.style.opacity = "1";
             el.shellOuter.style.opacity = "1";
         }
 
@@ -67,8 +78,11 @@
             el.shellOuter.style.width = f.shellWidth + "px";
             el.shellOuter.style.height = f.shellHeight + "px";
             el.shellOuter.style.transform = `translate3d(${f.shellLeft}px, ${f.shellTop}px, 0)`;
-            el.shellOuter.style.borderRadius = f.shellCornerRadiusPx + "px";
-            el.shellOuter.style.clipPath = `inset(0px round ${f.shellCornerRadiusPx}px)`;
+            const tr = f.shellTopRadiusPx !== undefined ? f.shellTopRadiusPx : f.shellCornerRadiusPx;
+            const br = f.shellBottomRadiusPx !== undefined ? f.shellBottomRadiusPx : f.shellCornerRadiusPx;
+            const rad = `${tr}px ${tr}px ${br}px ${br}px`;
+            el.shellOuter.style.borderRadius = rad;
+            el.shellOuter.style.clipPath = `inset(0px round ${rad})`;
 
             const sx = f.innerWidth / W;
             const lx = f.innerLeft - f.shellLeft;
@@ -80,12 +94,11 @@
             el.shellLive.style.transform = innerTf;
             el.shellLive.style.opacity = f.liveAlpha;
 
-            if (el.shellSnap.style.display !== "none") {
-                el.shellSnap.style.width = W + "px";
-                el.shellSnap.style.height = H + "px";
-                el.shellSnap.style.transform = innerTf;
-                el.shellSnap.style.opacity = f.snapshotAlpha;
-            }
+            el.shellSnap.style.width = W + "px";
+            el.shellSnap.style.height = H + "px";
+            el.shellSnap.style.transform = innerTf;
+            el.shellSnap.style.opacity = el.shellSnap.style.display === "none" ? "0" : f.snapshotAlpha;
+
             el.shellBg.style.opacity = f.iconBgAlpha;
 
             el.shellFg.style.width = f.fgSidePx + "px";
@@ -94,357 +107,469 @@
             el.shellFg.style.opacity = f.fgAlpha;
         }
 
+        function setCardP(card, e) {
+            card._enterP = e;
+            card.style.opacity = String(e);
+            card.style.transform = e >= 0.999 ? "none" : `translate3d(0px, ${((1 - e) * 26).toFixed(2)}px, 0) scale(${(0.94 + 0.06 * e).toFixed(4)})`;
+        }
+
         function openDuration() { return Number(store.get("app_transition_duration_ms")) || 380; }
 
+        // ---- 桌面多页滑动与吸附 ----
+        function snapHomePage(targetPage) {
+            const my = nextToken();
+            stabilizeBeforeRoute();
+            const toPage = Math.max(0, Math.min(scene.homePageCount - 1, targetPage));
+            const fromX = scene.getTrackX();
+            const toX = -toPage * W;
+            scene.state.pageSettled = false;
+            runWithToken(my, 320, (p) => {
+                scene.setTrackX(TD.morph.lerp(fromX, toX, TD.morph.easeOutCubic(p)));
+            }).then((ok) => {
+                if (!ok || !isCurrent(my)) return;
+                scene.setHomePageImmediate(toPage);
+            });
+        }
+
+        function beginHomePageDrag() {
+            nextToken();
+            stabilizeBeforeRoute();
+            scene.state.pageSettled = false;
+        }
+
+        function updateHomePageDrag(dx) {
+            const baseX = -scene.state.homePage * W;
+            let rawX = baseX + dx;
+            const minX = -(scene.homePageCount - 1) * W;
+            if (rawX > 0) rawX *= 0.3;
+            else if (rawX < minX) rawX = minX + (rawX - minX) * 0.3;
+            scene.setTrackX(rawX);
+        }
+
+        function finishHomePageDrag(dx) {
+            let target = scene.state.homePage;
+            if (dx <= -W * 0.18) target += 1;
+            else if (dx >= W * 0.18) target -= 1;
+            snapHomePage(target);
+        }
+
+        // ---- App 打开 / 关闭：首末帧像素级对齐真图标（无阴影差、无图标叠层、无 hover 偏移） ----
         async function openFromIcon(appId, iconRectOverride) {
-            const icon = iconRectOverride || scene.iconRect(appId) || TD.morph.fallbackIconAnchor(fullBounds);
+            const my = nextToken();
+            stabilizeBeforeRoute();
+            ink.resetBottom();
+            const info = scene.iconAnchorInfo(appId);
+            const exactIcon = iconRectOverride || (info.visible ? info.rect : null);
+            const icon = exactIcon || TD.morph.fallbackIconAnchor(fullBounds);
+            const hasSnap = !!store.get("demo_use_snapshot");
+            const innerStart = Number(store.get("demo_inner_start_scale")) || 0.66;
+
             if (!store.get("app_transition_scale_rotate_enabled")) {
                 scene.showSettledApp(appId);
                 scene.toast("过渡开关已关闭：直接打开 " + TD.apps.nameOf(appId));
                 return;
             }
-            el.layerAppSettled.style.display = "none";
-            el.layerRecents.style.display = "none";
-            el.layerHome.style.display = "block";
-            const hasSnap = !!store.get("demo_use_snapshot");
-            const innerStart = Number(store.get("demo_inner_start_scale")) || 0.66;
+
+            const underlayIsHome = scene.state.mode === "home";
+            const startHomeScale = scene.getHomeScale();
             prepareShell(appId, hasSnap);
-            const ok = await run(openDuration(), (p) => {
+            if (exactIcon && !iconRectOverride) scene.setAnchorHidden(info.iconEl, true);
+            applyFrame(TD.morph.computeOpen(0, icon, fullBounds, SCREEN_RADIUS, hasSnap, innerStart));
+            if (!exactIcon) el.shellOverlay.style.opacity = "0";
+
+            const ok = await runWithToken(my, openDuration(), (p) => {
                 applyFrame(TD.morph.computeOpen(p, icon, fullBounds, SCREEN_RADIUS, hasSnap, innerStart));
-                const sec = TD.morph.lerp(1, 0.92, TD.morph.smoothRamp(p));
-                el.layerHome.style.transform = `scale(${sec})`;
+                if (!exactIcon) el.shellOverlay.style.opacity = String(TD.morph.smoothRamp(p / 0.24));
+                if (underlayIsHome) scene.setHomeScale(TD.morph.lerp(startHomeScale, 0.94, TD.morph.smoothRamp(p)));
             });
-            if (!ok) return;
+            if (!ok || !isCurrent(my)) return false;
+            el.shellOverlay.style.opacity = "1";
             scene.showSettledApp(appId);
             scene.toast("打开 " + TD.apps.nameOf(appId));
+            return true;
         }
 
-        async function openFromCard(appId) {
-            // 从网格卡片点开：以卡片预览矩形为起始壳放大到全屏（外层壳约束内层等比展开）
-            const cardR = scene.cardRect(appId);
-            if (!cardR) { openFromIcon(appId); return; }
+        async function closeToHome(opts = {}) {
+            if (scene.state.mode === "recents") return closeRecentsToHome(opts);
+            if (scene.state.mode !== "app") return false;
+            const appId = scene.state.currentApp;
             if (!store.get("app_transition_scale_rotate_enabled")) {
-                openFromIcon(appId); return;
+                scene.showHome();
+                if (!opts.silent) scene.toast(`关闭 ${TD.apps.nameOf(appId)} → 桌面`);
+                return true;
             }
-            el.layerRecents.style.display = "none";
-            el.layerAppSettled.style.display = "none";
-            const hasSnap = false;
+
+            const my = nextToken();
+            stabilizeBeforeRoute();
+            const anchorMode = store.get("demo_icon_anchor_mode");
+            const info = scene.iconAnchorInfo(appId);
+            const canUseReal = anchorMode === "launcher_icon";
+            const offscreenMode = store.get("demo_offscreen_close_mode") || "dissolve";
+            const switchPage = canUseReal && !info.visible && info.iconEl != null && info.pageIndex != null && offscreenMode === "switch_page";
+            const useRealLanding = canUseReal && (info.visible || switchPage);
+            const icon = useRealLanding
+                ? (info.visible ? info.rect : scene.iconRectOnPage(info.iconEl, info.pageIndex))
+                : TD.morph.fallbackIconAnchor(fullBounds);
+            const dissolveAtEnd = !useRealLanding;
+            const startPage = scene.state.homePage;
+            const targetPage = switchPage ? info.pageIndex : startPage;
+            const startHomeScale = scene.getHomeScale();
+
+            // 桌面先垫底（此刻被全屏不透明外壳完全盖住，不可见），首帧绘制后再隐藏旧 App 层
+            el.layerHome.style.display = "block";
             prepareShell(appId, false);
-            el.shellBg.style.opacity = "0";
-            el.shellFg.style.opacity = "0";
-            const dur = openDuration();
-            const ok = await run(dur, (p) => {
+            if (useRealLanding) scene.setAnchorHidden(info.iconEl, true);
+            applyFrame(TD.morph.computeClose(0, icon, fullBounds, SCREEN_RADIUS, false, dissolveAtEnd));
+            el.layerAppSettled.style.display = "none";
+
+            const ok = await runWithToken(my, openDuration(), (p) => {
+                applyFrame(TD.morph.computeClose(p, icon, fullBounds, SCREEN_RADIUS, false, dissolveAtEnd));
                 const e = TD.morph.smoothRamp(p);
+                scene.setHomeScale(TD.morph.lerp(startHomeScale, 1, e));
+                if (switchPage) {
+                    scene.state.pageSettled = false;
+                    scene.setTrackX(TD.morph.lerp(-startPage * W, -targetPage * W, e));
+                }
+            });
+            if (!ok || !isCurrent(my)) return false;
+            if (switchPage) scene.setHomePageImmediate(targetPage);
+            scene.showHome();
+            if (!opts.silent) {
+                if (useRealLanding && switchPage) scene.toast(`图标在第 ${targetPage + 1} 页 → 平滑滑到该页并精确收拢`);
+                else if (useRealLanding) scene.toast(`关闭 ${TD.apps.nameOf(appId)}（精确回到当前图标位置）`);
+                else if (canUseReal && !info.visible && info.pageIndex != null) scene.toast(`图标不在当前页（在第 ${info.pageIndex + 1} 页）→ 当前页收拢溶解，不跳页`);
+                else scene.toast(`关闭 ${TD.apps.nameOf(appId)}（兜底位置·末段溶解）`);
+            }
+            return true;
+        }
+
+        // ---- 最近任务内部空间连续路由（共享外部 token my） ----
+        async function playHomeToRecents(my) {
+            const startHomeScale = scene.getHomeScale();
+            el.layerRecents.style.display = "block";
+            scene.renderRecents();
+            const cards = Array.from(el.layerRecents.querySelectorAll(".recents-card"));
+            scene.setScrimAlpha(0);
+            cards.forEach((c) => setCardP(c, 0));
+
+            const ok = await runWithToken(my, openDuration(), (p) => {
+                scene.setHomeScale(TD.morph.lerp(startHomeScale, 0.94, TD.morph.easeInOutCubic(p)));
+                scene.setScrimAlpha(Math.min(0.72, 0.72 * TD.morph.smoothRamp(p * 1.1)));
+                cards.forEach((c, i) => {
+                    const st = Math.min(0.32, i * 0.04);
+                    setCardP(c, TD.morph.easeOutCubic(TD.morph.clamp01((p - st) / (1 - st))));
+                });
+            });
+            if (!ok || !isCurrent(my)) return false;
+            scene.showRecents();
+            return true;
+        }
+
+        async function playAppToRecents(my, appId, opts = {}) {
+            scene.addTaskToFront(appId);
+            el.layerRecents.style.display = "block";
+            scene.renderRecents();
+            const targetCard = scene.cardEl(appId);
+            const preview = scene.cardPreviewEl(appId);
+            const cardR = preview ? scene.layoutRect(preview) : { left: 40, top: 120, width: W - 80, height: 280 };
+            const otherCards = Array.from(el.layerRecents.querySelectorAll(".recents-card")).filter((c) => c !== targetCard);
+            const targetHead = targetCard ? targetCard.querySelector(".rc-head") : null;
+            const startScrim = scene.getScrimAlpha();
+            const startHomeScale = scene.getHomeScale();
+            const startOther = otherCards.map((c) => (c._enterP !== undefined ? c._enterP : 1));
+
+            if (targetCard) { targetCard.style.opacity = "1"; targetCard.style.transform = "none"; }
+            prepareShell(appId, false);
+
+            const frame = (p) => {
+                const e = TD.morph.easeInOutCubic(p);
+                const l = TD.morph.lerp(0, cardR.left, e);
+                const t = TD.morph.lerp(0, cardR.top, e);
+                const w = TD.morph.lerp(W, cardR.width, e);
+                const h = TD.morph.lerp(H, cardR.height, e);
+                applyFrame({
+                    shellLeft: l, shellTop: t, shellWidth: w, shellHeight: h,
+                    shellCornerRadiusPx: SCREEN_RADIUS,
+                    shellTopRadiusPx: TD.morph.lerp(SCREEN_RADIUS, 0, e),
+                    shellBottomRadiusPx: TD.morph.lerp(SCREEN_RADIUS, 19, e),
+                    innerLeft: l, innerTop: t, innerWidth: w, innerHeight: h,
+                    liveAlpha: 1, snapshotAlpha: 0, iconBgAlpha: 0,
+                    fgCenterX: l + w / 2, fgCenterY: t + h / 2, fgSidePx: 0, fgAlpha: 0,
+                });
+                scene.setScrimAlpha(TD.morph.lerp(startScrim, 0.72, TD.morph.smoothRamp(p)));
+                scene.setHomeScale(TD.morph.lerp(startHomeScale, 0.94, TD.morph.smoothRamp(p)));
+                otherCards.forEach((c, i) => {
+                    const st = Math.min(0.3, i * 0.035);
+                    setCardP(c, TD.morph.lerp(startOther[i], 1, TD.morph.easeOutCubic(TD.morph.clamp01((p - st) / (1 - st)))));
+                });
+                if (targetHead) targetHead.style.opacity = String(TD.morph.smoothRamp(p));
+                if (opts.extraFrame) opts.extraFrame(p);
+            };
+
+            frame(0);
+            if (preview) preview.style.visibility = "hidden";
+            el.layerAppSettled.style.display = "none";
+            el.layerHome.style.display = "block";
+
+            const ok = await runWithToken(my, openDuration(), frame);
+            if (!ok || !isCurrent(my)) return false;
+            scene.showRecents();
+            return true;
+        }
+
+        async function playRecentsToHome(my) {
+            el.layerHome.style.display = "block";
+            el.layerAppSettled.style.display = "none";
+            el.layerRecents.style.display = "block";
+            const cards = Array.from(el.layerRecents.querySelectorAll(".recents-card"));
+            const startP = cards.map((c) => (c._enterP !== undefined ? c._enterP : 1));
+            const startScrim = scene.getScrimAlpha();
+            const startHomeScale = scene.getHomeScale();
+
+            const ok = await runWithToken(my, openDuration(), (p) => {
+                scene.setHomeScale(TD.morph.lerp(startHomeScale, 1, TD.morph.smoothRamp(p)));
+                scene.setScrimAlpha(TD.morph.lerp(startScrim, 0, TD.morph.smoothRamp(p)));
+                cards.forEach((c, i) => setCardP(c, TD.morph.lerp(startP[i], 0, TD.morph.easeInOutCubic(p))));
+            });
+            if (!ok || !isCurrent(my)) return false;
+            scene.showHome();
+            return true;
+        }
+
+        async function playCardToApp(my, appId) {
+            const preview = scene.cardPreviewEl(appId);
+            const cardR = preview ? scene.layoutRect(preview) : null;
+            if (!cardR) { await openFromIcon(appId); return false; }
+            const targetCard = scene.cardEl(appId);
+            const otherCards = Array.from(el.layerRecents.querySelectorAll(".recents-card")).filter((c) => c !== targetCard);
+            const startOther = otherCards.map((c) => (c._enterP !== undefined ? c._enterP : 1));
+            const startScrim = scene.getScrimAlpha();
+
+            prepareShell(appId, false);
+            const frame = (p) => {
+                const e = TD.morph.easeInOutCubic(p);
                 const l = TD.morph.lerp(cardR.left, 0, e);
                 const t = TD.morph.lerp(cardR.top, 0, e);
                 const w = TD.morph.lerp(cardR.width, W, e);
                 const h = TD.morph.lerp(cardR.height, H, e);
-                const r = TD.morph.lerp(20, SCREEN_RADIUS, e);
-                applyFrame(Object.assign({}, TD.morph.computeOpen(p, cardR, fullBounds, SCREEN_RADIUS, false, 0.86), {
-                    shellLeft: l, shellTop: t, shellWidth: w, shellHeight: h, shellCornerRadiusPx: r,
-                    innerWidth: w, innerHeight: h, liveAlpha: TD.morph.smoothRamp(p * 1.6),
-                }));
-            });
-            if (ok) scene.showSettledApp(appId);
+                applyFrame({
+                    shellLeft: l, shellTop: t, shellWidth: w, shellHeight: h,
+                    shellCornerRadiusPx: SCREEN_RADIUS,
+                    shellTopRadiusPx: TD.morph.lerp(0, SCREEN_RADIUS, e),
+                    shellBottomRadiusPx: TD.morph.lerp(19, SCREEN_RADIUS, e),
+                    innerLeft: l, innerTop: t, innerWidth: w, innerHeight: h,
+                    liveAlpha: 1, snapshotAlpha: 0, iconBgAlpha: 0,
+                    fgCenterX: l + w / 2, fgCenterY: t + h / 2, fgSidePx: 0, fgAlpha: 0,
+                });
+                scene.setScrimAlpha(TD.morph.lerp(startScrim, 0, TD.morph.smoothRamp(p)));
+                otherCards.forEach((c, i) => setCardP(c, TD.morph.lerp(startOther[i], 0, TD.morph.smoothRamp(Math.min(1, p * 1.15)))));
+                if (targetCard) targetCard.style.opacity = String(1 - TD.morph.smoothRamp(Math.min(1, p * 1.6)));
+            };
+            frame(0);
+            if (preview) preview.style.visibility = "hidden";
+
+            const ok = await runWithToken(my, openDuration(), frame);
+            if (!ok || !isCurrent(my)) return false;
+            scene.showSettledApp(appId);
+            return true;
         }
 
-        async function closeToHome(opts = {}) {
-            if (scene.state.mode === "recents") {
-                scene.showHome();
-                scene.toast("返回桌面");
+        // ---- 公开路由入口 ----
+        async function openFromCard(appId) {
+            const my = nextToken();
+            stabilizeBeforeRoute();
+            if (!store.get("app_transition_scale_rotate_enabled")) { scene.showSettledApp(appId); return true; }
+            const ok = await playCardToApp(my, appId);
+            if (ok) scene.toast("从卡片原地展开 → " + TD.apps.nameOf(appId));
+            return ok;
+        }
+
+        async function openRecents(opts = {}) {
+            if (scene.state.mode === "recents") return false;
+            const my = nextToken();
+            stabilizeBeforeRoute();
+            let ok = false;
+            if (scene.state.mode === "app") {
+                ok = await playAppToRecents(my, scene.state.currentApp);
+                if (ok && !opts.silent) scene.toast("进入最近任务（App → Recent 连续缩进）");
+            } else {
+                ok = await playHomeToRecents(my);
+                if (ok && !opts.silent) scene.toast("进入最近任务（桌面退后，卡片推进浮现）");
+            }
+            return ok;
+        }
+
+        async function closeRecentsToHome(opts = {}) {
+            if (scene.state.mode !== "recents") return false;
+            const my = nextToken();
+            stabilizeBeforeRoute();
+            const ok = await playRecentsToHome(my);
+            if (ok && !opts.silent) scene.toast("最近任务 → 桌面（空间反序收回）");
+            return ok;
+        }
+
+        // App 内普通边缘 Back：回到上一个打开的 App（无历史则走 Default 关回桌面）
+        async function backToPreviousApp() {
+            const target = scene.state.backStack.pop() || null;
+            if (!target) {
+                await closeToHome({ silent: true });
+                scene.toast("普通 Back：无更早应用，关回桌面");
                 return;
             }
-            if (scene.state.mode !== "app") return;
-            const appId = scene.state.currentApp;
-            const anchorMode = store.get("demo_icon_anchor_mode");
-            const realAnchor = anchorMode === "launcher_icon" ? scene.iconRect(appId) : null;
-            const icon = realAnchor || TD.morph.fallbackIconAnchor(fullBounds);
-            const dissolveAtEnd = !realAnchor;
-
-            if (!store.get("app_transition_scale_rotate_enabled")) {
-                scene.showHome();
-                if (!opts.silent) scene.toast(`关闭 ${TD.apps.nameOf(appId)} → 桌面`);
-                return;
-            }
-
-            el.layerAppSettled.style.display = "none";
-            el.layerHome.style.display = "block";
-            prepareShell(appId, false);
-            el.shellSnap.style.display = "none";
-            const ok = await run(openDuration(), (p) => {
-                const f = TD.morph.computeClose(p, icon, fullBounds, SCREEN_RADIUS, false, dissolveAtEnd);
-                applyFrame(f);
-                el.layerHome.style.transform = `scale(${TD.morph.lerp(0.92, 1, TD.morph.smoothRamp(p))})`;
+            const my = nextToken();
+            stabilizeBeforeRoute();
+            prepareShell(target, false);
+            const ok = await runWithToken(my, Math.min(openDuration(), 1400), (p) => {
+                const e = TD.morph.smoothRamp(p);
+                const s = TD.morph.lerp(1.05, 1, e);
+                applyFrame({
+                    shellLeft: 0, shellTop: 0, shellWidth: W, shellHeight: H,
+                    shellCornerRadiusPx: SCREEN_RADIUS,
+                    innerLeft: (W - W * s) / 2, innerTop: (H - H * s) / 2, innerWidth: W * s, innerHeight: H * s,
+                    liveAlpha: e, snapshotAlpha: 0, iconBgAlpha: 0,
+                    fgCenterX: W / 2, fgCenterY: H / 2, fgSidePx: 0, fgAlpha: 0,
+                });
             });
-            if (!ok) return;
-            scene.showHome();
-            if (!opts.silent) {
-                scene.toast(`关闭 ${TD.apps.nameOf(appId)}（${realAnchor ? "回到真实图标位置" : "兜底位置·末段溶解"}）`);
-            }
+            if (!ok || !isCurrent(my)) return;
+            scene.showSettledApp(target, { record: false });
+            scene.toast(`普通 Back → 返回上一个应用：${TD.apps.nameOf(target)}`);
         }
 
-        // ---- 纯矢量手势墨迹：底部箭头绘制 → 回桌面屋顶 → 叠层箭头（最近任务） ----
-        const bottomInk = { tipX: W / 2, tipY: H - 120 };
-
-        function drawPath(node, d, progress) {
-            node.setAttribute("d", d);
-            node.style.strokeDasharray = "1";
-            node.style.strokeDashoffset = String(1 - TD.morph.clamp01(progress));
-        }
-
-        function resetBottomInk() {
-            el.inkBottom.removeAttribute("transform");
-            el.inkBottom.style.opacity = "0";
-            el.inkBottom.classList.remove("recents");
-        }
-
+        // ---- 底部手势与动作分发 ----
         function beginArrow() {
-            cancelAll();
-            el.layerHome.style.transform = "";
-            el.inkBottom.style.opacity = "1";
-            updateArrowDrag(0, arrowMaxDrag());
+            nextToken();
+            stabilizeBeforeRoute();
+            ink.beginBottom();
         }
 
-        function arrowMaxDrag() {
-            const pct = Number(store.get("recents_arrow_trigger_height_percent")) || 20;
-            return H * (pct / 100);
-        }
-
-        function updateArrowDrag(dragPx, maxDragPx) {
-            const maxDrag = maxDragPx || arrowMaxDrag();
-            const p = TD.morph.clamp01(dragPx / maxDrag);
-            const reached = dragPx >= maxDrag;
-            const baseY = H - 28;
-            const tipY = baseY - Math.min(190, 18 + dragPx * 0.86);
-            bottomInk.tipX = W / 2;
-            bottomInk.tipY = tipY;
-
-            el.inkBottom.style.opacity = "1";
-            el.inkBottom.classList.toggle("recents", reached);
-            const stemD = `M ${W / 2} ${baseY} C ${W / 2} ${baseY - 36}, ${W / 2} ${tipY + 46}, ${W / 2} ${tipY}`;
-            drawPath(el.inkBottomStem, stemD, dragPx / 26);
-            drawPath(el.inkBottomGlow, stemD, dragPx / 26);
-
-            // 第一段是展开的“回家屋顶/箭翼”；逼近第二段时收紧成锐箭头，过阈值再长出两层叠翼
-            const tighten = TD.morph.clamp01((p - 0.45) / 0.55);
-            const wing = 23 - tighten * 4 + Math.sin(p * Math.PI) * 3;
-            const wingDrop = 21 - tighten * 7;
-            const headD = `M ${W / 2 - wing} ${tipY + wingDrop} Q ${W / 2 - wing * 0.42} ${tipY + wingDrop * 0.25} ${W / 2} ${tipY} Q ${W / 2 + wing * 0.42} ${tipY + wingDrop * 0.25} ${W / 2 + wing} ${tipY + wingDrop}`;
-            el.inkBottomHead.setAttribute("d", headD);
-            el.inkBottomHead.style.opacity = String(TD.morph.clamp01((dragPx - 6) / 16));
-
-            const chevD = (cy, half) => `M ${W / 2 - half} ${cy + 10} Q ${W / 2 - half * 0.4} ${cy + 2} ${W / 2} ${cy - 5} Q ${W / 2 + half * 0.4} ${cy + 2} ${W / 2 + half} ${cy + 10}`;
-            el.inkBottomChev1.setAttribute("d", chevD(tipY - 34, 24));
-            el.inkBottomChev2.setAttribute("d", chevD(tipY - 66, 19));
-            return reached;
-        }
+        function updateArrowDrag(dragPx, maxDragPx) { return ink.updateBottom(dragPx, maxDragPx); }
 
         async function cancelArrow() {
-            if (el.inkBottom.style.opacity === "0") return;
-            await run(160, (p) => {
-                const e = TD.morph.easeOutCubic(p);
-                el.inkBottom.setAttribute("transform", `translate(0 ${e * 28})`);
-                el.inkBottom.style.opacity = String(1 - e);
-            });
-            resetBottomInk();
+            const my = nextToken();
+            await ink.cancelBottom(my);
         }
 
-        // 第一段松手：箭头下沉收回手势条，随后执行 Default 回桌面过渡
-        async function commitInkToHome() {
-            await run(175, (p) => {
+        async function retractInkThen(my, ms, nextFn) {
+            const ok = await runWithToken(my, ms, (p) => {
                 const e = TD.morph.easeInOutCubic(p);
                 el.inkBottom.setAttribute("transform", `translate(0 ${e * 42})`);
                 el.inkBottom.style.opacity = String(1 - e);
             });
-            resetBottomInk();
-            if (scene.state.mode === "app") await closeToHome();
-            else if (scene.state.mode === "recents") { scene.showHome(); scene.toast("返回桌面"); }
-            else scene.toast("已在桌面（第一段上滑）");
+            if (!ok || !isCurrent(my)) { ink.resetBottom(); return false; }
+            ink.resetBottom();
+            return nextFn();
+        }
+
+        async function commitInkToHome() {
+            if (scene.state.mode === "recents") return commitBottomInRecents();
+            const wasHome = scene.state.mode === "home";
+            const my = nextToken();
+            await retractInkThen(my, 175, () => closeToHome());
+            if (wasHome && isCurrent(my)) scene.toast("已在桌面（第一段上滑）");
+        }
+
+        // 最近任务内：底部短上滑与二段长上滑（绿箭）都关闭最近任务回桌面（带 Recent → Launcher 动画）
+        async function commitBottomInRecents() {
+            if (scene.state.mode !== "recents") return;
+            const my = nextToken();
+            if (el.inkBottom.style.opacity !== "0" && store.get("recents_arrow_feedback_enabled")) {
+                await retractInkThen(my, 150, async () => true);
+                if (!isCurrent(my)) return;
+            } else {
+                ink.resetBottom();
+            }
+            const done = await closeRecentsToHome({ silent: true });
+            if (done) scene.toast("最近任务内上滑（短滑/绿箭长滑）→ 关闭最近任务回桌面");
         }
 
         async function commitArrowToRecents() {
-            const chipSX = bottomInk.tipX;
-            const chipSY = bottomInk.tipY;
-            if (scene.state.mode !== "app") {
-                await run(150, (p) => { el.inkBottom.style.opacity = String(1 - p); });
-                resetBottomInk();
-                scene.showRecents();
-                scene.toast("第二段上滑：进入网格最近任务");
-                return;
-            }
-            const appId = scene.state.currentApp;
-            scene.addTaskToFront(appId);
-            scene.showRecents();
-            const card = el.layerRecents.querySelector(`.recents-card[data-task-id="${appId}"]`);
-            const preview = card && card.querySelector(".rc-preview");
-            const iconEl = card && card.querySelector(".rc-head .adaptive-icon");
-            if (!preview) { resetBottomInk(); scene.showRecents(); return; }
-            card.style.visibility = "hidden";
-            el.layerRecents.style.background = "rgba(10, 15, 24, .82)";
-            el.layerRecents.style.backdropFilter = "none";
-            const cardR = scene.localRect(preview);
-            const iconR = iconEl ? scene.localRect(iconEl) : null;
+            if (scene.state.mode === "recents") { await commitBottomInRecents(); return; }
+            const my = nextToken();
+            stabilizeBeforeRoute();
+            const chipSX = ink.bottomTip.x;
+            const chipSY = ink.bottomTip.y;
+            const showInk = store.get("recents_arrow_feedback_enabled");
 
-            el.layerAppSettled.style.display = "none";
-            prepareShell(appId, false);
-            el.shellBg.style.opacity = "0";
-            el.shellFg.style.opacity = "0";
+            if (scene.state.mode === "app") {
+                const appId = scene.state.currentApp;
+                el.layerRecents.style.display = "block";
+                scene.renderRecents();
+                const iconEl = el.layerRecents.querySelector(`.recents-card[data-task-id="${appId}"] .rc-head .adaptive-icon`);
+                const cardPreview = scene.cardPreviewEl(appId);
+                const cardR = cardPreview ? scene.layoutRect(cardPreview) : null;
+                const targetX = iconEl ? scene.layoutRect(iconEl).centerX : (cardR ? cardR.centerX : W / 2);
+                const targetY = iconEl ? scene.layoutRect(iconEl).centerY : (cardR ? cardR.top + 18 : H / 3);
 
-            const dur = Math.max(280, openDuration());
-            const doShapeMorph = store.get("recents_shape_morph_to_card");
-            const myRun = token + 1;
-            const targetX = iconR ? iconR.left + iconR.width / 2 : cardR.centerX;
-            const targetY = iconR ? iconR.top + iconR.height / 2 : cardR.top;
-
-            const finished = await run(dur, (raw) => {
-                const p = TD.morph.easeInOutCubic(raw);
-                const l = TD.morph.lerp(0, cardR.left, p);
-                const t = TD.morph.lerp(0, cardR.top, p);
-                const w = TD.morph.lerp(W, cardR.width, p);
-                const h = TD.morph.lerp(H, cardR.height, p);
-                const r = TD.morph.lerp(SCREEN_RADIUS, 6, p);
-                const innerP = TD.morph.easeInOutCubic(TD.morph.clamp01((raw - 0.07) / 0.93));
-                const iw = TD.morph.lerp(W, cardR.width, doShapeMorph ? innerP : p);
-                const ih = TD.morph.lerp(H, cardR.height, doShapeMorph ? innerP : p);
-                const innerCx = TD.morph.lerp(W / 2, cardR.centerX, innerP);
-                const innerCy = TD.morph.lerp(H / 2, cardR.centerY, innerP);
-
-                applyFrame({
-                    shellLeft: l, shellTop: t, shellWidth: w, shellHeight: h, shellCornerRadiusPx: r,
-                    innerLeft: innerCx - iw / 2, innerTop: innerCy - ih / 2, innerWidth: iw, innerHeight: ih,
-                    liveAlpha: 1, snapshotAlpha: 0, iconBgAlpha: 0,
-                    fgCenterX: l + w / 2, fgCenterY: t + h / 2, fgSidePx: 0, fgAlpha: 0,
+                const ok = await playAppToRecents(my, appId, {
+                    extraFrame: (raw) => {
+                        const p = TD.morph.easeInOutCubic(raw);
+                        const ix = TD.morph.lerp(chipSX, targetX, p);
+                        const iy = TD.morph.lerp(chipSY, targetY, p);
+                        const s = TD.morph.lerp(1, 0.32, p);
+                        el.inkBottom.setAttribute("transform", `translate(${ix} ${iy}) scale(${s}) translate(${-chipSX} ${-chipSY})`);
+                        el.inkBottom.style.opacity = showInk ? String(raw < 0.72 ? 1 : Math.max(0, 1 - (raw - 0.72) / 0.28)) : "0";
+                    },
                 });
-
-                // 整组叠层箭头收拢成一束飞向卡片图标
-                const ix = TD.morph.lerp(chipSX, targetX, p);
-                const iy = TD.morph.lerp(chipSY, targetY, p);
-                const s = TD.morph.lerp(1, 0.32, p);
-                el.inkBottom.setAttribute("transform", `translate(${ix} ${iy}) scale(${s}) translate(${-chipSX} ${-chipSY})`);
-                const showInk = store.get("recents_arrow_feedback_enabled");
-                el.inkBottom.style.opacity = showInk ? String(raw < 0.72 ? 1 : Math.max(0, 1 - (raw - 0.72) / 0.28)) : "0";
-            });
-
-            if (!finished || !isCurrent(myRun)) {
-                card.style.visibility = "visible";
-                el.layerRecents.style.background = "";
-                el.layerRecents.style.backdropFilter = "";
-                el.shellOverlay.style.display = "none";
-                resetBottomInk();
-                return;
+                ink.resetBottom();
+                if (ok) scene.toast("第二段上滑：App 窗口连续缩进最近任务卡片");
+            } else {
+                const ok = await Promise.all([
+                    playHomeToRecents(my),
+                    runWithToken(my, openDuration() * 0.45, (p) => {
+                        const e = TD.morph.easeInOutCubic(p);
+                        el.inkBottom.setAttribute("transform", `translate(0 ${-e * 40}) scale(${1 - e * 0.5})`);
+                        el.inkBottom.style.opacity = showInk ? String(1 - e) : "0";
+                    }),
+                ]);
+                ink.resetBottom();
+                if (ok[0] && isCurrent(my)) scene.toast("第二段上滑：桌面退后进最近任务");
             }
-            resetBottomInk();
-            card.style.visibility = "visible";
-            el.layerRecents.style.background = "";
-            el.layerRecents.style.backdropFilter = "";
-            el.shellOverlay.style.display = "none";
-            scene.toast("第二段上滑确认：窗口缩进网格最近任务");
         }
 
         async function simulateArrowSwipe() {
             beginArrow();
-            const maxDrag = arrowMaxDrag();
-            await run(420, (p) => updateArrowDrag(maxDrag * TD.morph.easeInOutCubic(p) * 1.04, maxDrag));
+            const maxDrag = ink.arrowMaxDrag();
+            const my = token;
+            await runWithToken(my, 420, (p) => updateArrowDrag(maxDrag * TD.morph.easeInOutCubic(p) * 1.04, maxDrag));
+            if (!isCurrent(my)) return;
             await commitArrowToRecents();
         }
 
-        // ---- 边缘手势墨迹：未达阈值是朝边缘回勾的 Back 箭头；过阈值分叉成 X 爆裂（杀应用）或双层下沉箭头（退后台） ----
-        let lastEdgeState = { pct: 0, reached: false, side: "left" };
-        function updateEdgeHud(side, swipePx, anchorY) {
-            const pct = (swipePx / W) * 100;
-            const threshold = Number(store.get("long_swipe_back_threshold_percent")) || 80;
-            const reached = pct >= threshold;
-            const action = store.get("long_swipe_back_action");
-            lastEdgeState = { pct, reached, side };
-
-            const killReached = reached && action !== "background";
-            el.inkSide.style.opacity = "1";
-            el.inkSide.classList.toggle("reached", killReached);
-            el.inkSide.classList.toggle("bg-mode", reached && action === "background");
-
-            const dir = side === "left" ? 1 : -1;
-            const ox = side === "left" ? 2 : W - 2;
-            const y = anchorY || H * 0.46;
-            const ex = ox + dir * Math.min(225, swipePx * 0.82);
-            const stemD = `M ${ox} ${y} C ${ox + dir * 30} ${y - 12}, ${ex - dir * 42} ${y + 10}, ${ex} ${y}`;
-            drawPath(el.inkSideStem, stemD, swipePx / 22);
-            drawPath(el.inkSideGlow, stemD, swipePx / 22);
-
-            el.inkSideHead.style.opacity = "1";
-            el.inkSideExtra.style.opacity = "0";
-            if (!reached) {
-                // 回勾箭头：尖端指回屏幕边缘
-                const tipX = ex - dir * 18;
-                const wingX = ex + dir * 3;
-                el.inkSideHead.setAttribute("d", `M ${wingX} ${y - 16} L ${tipX} ${y} L ${wingX} ${y + 16}`);
-                el.inkSideHead.style.strokeDasharray = "none";
-            } else if (killReached) {
-                // 杀应用：箭头头部裂成 X，外圈火花随超出阈值的距离继续绽放
-                const cx = ex - dir * 4, r = 16;
-                el.inkSideHead.setAttribute("d", `M ${cx - r} ${y - r} L ${cx + r} ${y + r} M ${cx - r} ${y + r} L ${cx + r} ${y - r}`);
-                el.inkSideHead.style.strokeDasharray = "none";
-                el.inkSideStem.style.opacity = "0.42";
-                const bloom = TD.morph.clamp01((pct - threshold) / 14);
-                const inner = 22 + bloom * 4, outer = 30 + bloom * 16;
-                el.sideSparks.forEach((line, i) => {
-                    const a = (Math.PI * 2 * i) / el.sideSparks.length + Math.PI / 8;
-                    line.setAttribute("d", `M ${cx + Math.cos(a) * inner} ${y + Math.sin(a) * inner} L ${cx + Math.cos(a) * outer} ${y + Math.sin(a) * outer}`);
-                    line.style.opacity = String(reached ? 0.65 + bloom * 0.35 : 0);
-                    line.style.strokeDasharray = "none";
-                });
-            } else {
-                // 退后台：双层下沉/收纳箭头
-                el.inkSideExtra.style.opacity = "1";
-                el.inkSideHead.setAttribute("d", `M ${ex - dir * 18} ${y - 14} L ${ex} ${y + 8} L ${ex + dir * 18} ${y - 14}`);
-                el.inkSideExtra.setAttribute("d", `M ${ex - dir * 12} ${y - 26} L ${ex + dir * 4} ${y - 10} L ${ex + dir * 20} ${y - 26}`);
-                el.inkSideHead.style.strokeDasharray = "none";
-                el.inkSideExtra.style.strokeDasharray = "none";
-            }
-            if (!killReached) el.sideSparks.forEach((line) => { line.style.opacity = "0"; });
-            el.inkSideStem.style.opacity = reached && killReached ? "0.42" : "1";
-            return lastEdgeState;
-        }
-
-        async function hideEdgeHud(animate = true) {
-            if (!animate || el.inkSide.style.opacity === "0") {
-                resetInkGroup(el.inkSide);
-                return;
-            }
-            await run(140, (p) => { el.inkSide.style.opacity = String(1 - TD.morph.easeOutCubic(p)); });
-            resetInkGroup(el.inkSide);
-        }
-
+        // ---- 边缘长滑 / 普通返回 ----
         async function executeEdgeRelease(reached, pctText) {
-            await hideEdgeHud(true);
+            const my = token;
+            await ink.hideSide(my, true);
             const appId = scene.state.mode === "app" ? scene.state.currentApp : scene.state.tasks[0];
-            const threshold = store.get("long_swipe_back_threshold_percent");
             if (!reached) {
-                if (scene.state.mode === "recents") scene.showHome();
-                else if (scene.state.mode === "app" && scene.state.currentApp === "settings") {
-                    // Settings 普通返回：保持在应用内，展示返回提示
+                if (scene.state.mode === "recents") {
+                    const done = await closeRecentsToHome({ silent: true });
+                    if (done) scene.toast("最近任务内普通 Back → 拉回桌面（带动画）");
+                } else if (scene.state.mode === "app") {
+                    await backToPreviousApp();
+                } else {
+                    scene.toast(`普通返回 Back（已在桌面，峰值 ${Math.round(pctText)}%）`);
                 }
-                scene.toast(`普通返回 Back（峰值 ${Math.round(pctText)}%，未达 ${threshold}%）`);
                 return;
             }
             const action = store.get("long_swipe_back_action");
             if (!appId) { scene.toast("没有可处理的前台任务"); return; }
             if (action === "kill") {
-                // 杀 App：从最近任务移除 + 窗口快速收束消失
                 scene.removeTask(appId);
                 if (scene.state.mode === "app" && scene.state.currentApp === appId) {
                     el.layerAppSettled.style.display = "none";
                     prepareShell(appId, false);
                     el.shellBg.style.opacity = "0";
                     el.shellFg.style.opacity = "0";
-                    await run(240, (p) => {
-                        const s = TD.morph.lerp(1, 0.84, TD.morph.easeOutCubic(p));
+                    await runWithToken(nextToken(), 260, (p) => {
+                        const s = TD.morph.lerp(1, 0.82, TD.morph.easeOutCubic(p));
                         el.shellOuter.style.width = W + "px";
                         el.shellOuter.style.height = H + "px";
-                        el.shellOuter.style.transform = `translate3d(${(W - W * s) / 2}px, ${(H - H * s) / 2}px, 0) scale(${s})`;
+                        el.shellOuter.style.transform = `translate3d(${W / 2 - (W * s) / 2}px, ${H / 2 - (H * s) / 2}px, 0)`;
                         el.shellOuter.style.clipPath = "none";
-                        el.shellOverlay.style.opacity = String(1 - p);
+                        el.shellOverlay.style.opacity = String(1 - TD.morph.smoothRamp(p));
                     });
                     el.shellOverlay.style.display = "none";
+                    el.shellOverlay.style.opacity = "1";
                     scene.showHome();
                 } else if (scene.state.mode === "recents") {
                     scene.renderRecents();
@@ -453,7 +578,6 @@
             } else {
                 scene.toast(`已退到后台：${TD.apps.nameOf(appId)}（卡片保留在最近任务）`);
                 await closeToHome({ silent: true });
-                scene.toast(`已退到后台：${TD.apps.nameOf(appId)}`);
             }
         }
 
@@ -461,17 +585,26 @@
             const threshold = Number(store.get("long_swipe_back_threshold_percent")) || 80;
             const targetPct = mode === "pass" ? threshold + 8 : threshold * 0.55;
             const side = mode === "right" ? "right" : "left";
+            const my = nextToken();
+            stabilizeBeforeRoute();
+            ink.resetSide();
             let last = { pct: 0, reached: false };
-            await run(520, (p) => {
-                last = updateEdgeHud(side, (W * targetPct / 100) * TD.morph.easeInOutCubic(p));
+            await runWithToken(my, 520, (p) => {
+                last = ink.updateSide(side, (W * targetPct / 100) * TD.morph.easeInOutCubic(p));
             });
+            if (!isCurrent(my)) return;
             await executeEdgeRelease(last.reached, last.pct);
         }
 
         return {
-            openFromIcon, openFromCard, closeToHome, cancelAll,
-            beginArrow, updateArrowDrag, cancelArrow, commitArrowToRecents, commitInkToHome, simulateArrowSwipe, arrowMaxDrag,
-            updateEdgeHud, hideEdgeHud, executeEdgeRelease, simulateLongSwipe,
+            openFromIcon, openFromCard, closeToHome, openRecents, closeRecentsToHome, backToPreviousApp,
+            snapHomePage, beginHomePageDrag, updateHomePageDrag, finishHomePageDrag,
+            cancelAll,
+            beginArrow, updateArrowDrag, cancelArrow, commitArrowToRecents, commitInkToHome, commitBottomInRecents,
+            simulateArrowSwipe, arrowMaxDrag: ink.arrowMaxDrag,
+            updateEdgeHud: (side, px, y) => ink.updateSide(side, px, y),
+            hideEdgeHud: (animate) => ink.hideSide(token, animate),
+            executeEdgeRelease, simulateLongSwipe,
             setSlowFactor: (f) => { slowFactor = f; },
             getSlowFactor: () => slowFactor,
         };

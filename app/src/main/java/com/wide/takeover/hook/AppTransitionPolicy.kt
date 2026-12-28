@@ -121,7 +121,7 @@ internal object AppTransitionPolicy {
         resolveConfig(
             AppConfig.APP_TRANSITION_DURATION_MS,
             AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
-        ).toLongOrNull()?.coerceIn(120L, 1200L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
+        ).toLongOrNull()?.coerceIn(120L, 8000L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
 
     // 非 Default 风格暂时下线；忽略历史配置值，避免旧偏好继续触发 glitchy 过渡。
     fun resolveStyle(@Suppress("UNUSED_PARAMETER") resolveConfig: (String, String) -> String): TransitionStyle =

@@ -13,7 +13,7 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 | `bottom_swipe_up_label` | Localized `@string/action_dummy_takeover` | UI-only display label (excluded from hook snapshot) |
 | `app_transition_scale_rotate_enabled` | `"true"` by default | Enables `AppTransitionHook` and unified interactive scrub transitions |
 | `app_transition_rotation_degrees` | `"45"` (`0`–`720`) | Peak rotation angle (degrees) for App Open (`-angle -> 0`) and App Close (`0 -> +angle`) |
-| `app_transition_duration_ms` | `"380"` (`120`–`1200`) | Duration in ms for `Choreographer`-driven `SurfaceControl.Transaction` scale+rotate animation |
+| `app_transition_duration_ms` | `"380"` (`120`–`8000`) | Duration in ms for `Choreographer`-driven `SurfaceControl.Transaction` app shell morph animation |
 | `launcher_home_page_index` | `"1"` (0-indexed; Page 2 default) | Default home page scrolled to by `TakeoverHomeActivity` and Home actions |
 
 ## Action Identifier: `dummy_takeover`

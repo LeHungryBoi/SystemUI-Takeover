@@ -1,4 +1,4 @@
-// 指针手势识别：底部两段上滑（第一段回桌面、过第二段阈值进最近任务）+ 左右边缘横滑。
+// 指针手势识别：底部两段上滑（App 内短滑回桌面/二段进最近任务；最近任务内短滑与长滑都关最近任务回桌面）、左右边缘横滑、桌面横滑换页。
 (function () {
     const TD = (window.TakeoverDemo = window.TakeoverDemo || {});
 
@@ -23,6 +23,8 @@
                 gesture = { kind: "edge", side: pt.x <= 26 ? "left" : "right", sx: pt.x, sy: pt.y, active: false, pointerId: e.pointerId };
             } else if (isBottom) {
                 gesture = { kind: "bottom", sx: pt.x, sy: pt.y, active: false, pointerId: e.pointerId };
+            } else if (scene.state.mode === "home" && pt.y < H - 95) {
+                gesture = { kind: "pager", sx: pt.x, sy: pt.y, active: false, pointerId: e.pointerId };
             }
         });
 
@@ -56,6 +58,17 @@
                     e.preventDefault();
                     animator.updateArrowDrag(Math.max(0, up), animator.arrowMaxDrag());
                 }
+            } else if (gesture.kind === "pager") {
+                if (!gesture.active && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+                    gesture.active = true;
+                    root.dataset.gestureSuppress = "1";
+                    try { root.setPointerCapture(e.pointerId); } catch (_) {}
+                    animator.beginHomePageDrag();
+                }
+                if (gesture.active) {
+                    e.preventDefault();
+                    animator.updateHomePageDrag(dx);
+                }
             }
         });
 
@@ -63,7 +76,7 @@
             if (!gesture || gesture.pointerId !== e.pointerId) return;
             const g = gesture;
             gesture = null;
-            setTimeout(() => { root.dataset.gestureSuppress = "0"; }, 40);
+            setTimeout(() => { root.dataset.gestureSuppress = "0"; }, 50);
 
             if (g.kind === "edge") {
                 if (g.active) {
@@ -73,13 +86,25 @@
                     const threshold = Number(store.get("long_swipe_back_threshold_percent")) || 80;
                     animator.executeEdgeRelease(!cancelled && pct >= threshold, pct);
                 }
+            } else if (g.kind === "pager") {
+                if (g.active) {
+                    const pt = localPoint(e);
+                    animator.finishHomePageDrag(cancelled ? 0 : pt.x - g.sx);
+                }
             } else if (g.kind === "bottom") {
                 const pt = localPoint(e);
                 const up = g.sy - pt.y;
-                if (g.active) {
-                    const recentsPx = animator.arrowMaxDrag();
-                    const inkOn = store.get("recents_arrow_feedback_enabled");
-                    if (cancelled || up < 12) {
+                const recentsPx = animator.arrowMaxDrag();
+                const inkOn = store.get("recents_arrow_feedback_enabled");
+                if (cancelled) {
+                    if (g.active && inkOn) animator.cancelArrow();
+                    return;
+                }
+                if (scene.state.mode === "recents") {
+                    // 短点底部、短上滑、二段绿箭长滑：统一关闭最近任务回桌面（带动画）
+                    animator.commitBottomInRecents();
+                } else if (g.active) {
+                    if (up < 12) {
                         if (inkOn) animator.cancelArrow();
                     } else if (up >= recentsPx) {
                         animator.commitArrowToRecents();
@@ -87,10 +112,9 @@
                         if (inkOn) animator.commitInkToHome();
                         else animator.closeToHome();
                     }
-                } else if (!cancelled && Math.hypot(pt.x - g.sx, up) < 12) {
-                    // 短点底部横条：回桌面
-                    if (scene.state.mode === "app") animator.closeToHome();
-                    else if (scene.state.mode === "recents") { scene.showHome(); scene.toast("返回桌面"); }
+                } else if (Math.hypot(pt.x - g.sx, up) < 12 && scene.state.mode === "app") {
+                    // 短点底部横条：关 App 回桌面
+                    animator.closeToHome();
                 }
             }
         }

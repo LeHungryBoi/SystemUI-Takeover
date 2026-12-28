@@ -66,9 +66,10 @@
         computeOpen(rawFraction, icon, full, screenRadius, hasSnapshot, innerStartScale = 0.66) {
             const t = clamp01(rawFraction);
             const g = geometryAt(t, icon, full, screenRadius, innerStartScale);
-            const snapshotAlpha = hasSnapshot ? smoothRamp((t - 0.16) / 0.26) : 0;
-            const fgAlpha = 1 - smoothRamp((t - 0.2) / 0.24);
-            const liveAlpha = hasSnapshot ? smoothRamp((t - 0.56) / 0.32) : smoothRamp((t - 0.28) / 0.52);
+            // 顺序交叉淡化不叠画：logo 先淡出干净（0.12–0.30），再进快照/真实 App，避免 logo 叠在文字上像“又开一个窗口”
+            const snapshotAlpha = hasSnapshot ? smoothRamp((t - 0.30) / 0.18) : 0;
+            const fgAlpha = 1 - smoothRamp((t - 0.12) / 0.18);
+            const liveAlpha = hasSnapshot ? smoothRamp((t - 0.56) / 0.32) : smoothRamp((t - 0.30) / 0.42);
             const fgSide = g.shellWidth * lerp(1, 0.8, g.shellProgress);
             return Object.assign({}, g, {
                 liveAlpha: t >= 1 ? 1 : clamp01(liveAlpha),
@@ -86,8 +87,8 @@
             // 关闭与打开共用同一内层起始比例（由调用方固定为 0.66 或与打开对称）
             const g = geometryAt(1 - t, icon, full, screenRadius, 0.66);
             const liveAlpha = hasSnapshot ? 1 - smoothRamp((t - 0.08) / 0.28) : 1 - smoothRamp((t - 0.14) / 0.44);
-            const snapshotAlpha = hasSnapshot ? 1 - smoothRamp((t - 0.40) / 0.34) : 0;
-            const fgAlpha = smoothRamp(hasSnapshot ? (t - 0.56) / 0.34 : (t - 0.50) / 0.34);
+            const snapshotAlpha = hasSnapshot ? 1 - smoothRamp((t - 0.36) / 0.22) : 0;
+            const fgAlpha = smoothRamp(hasSnapshot ? (t - 0.58) / 0.30 : (t - 0.58) / 0.28);
             const fgSide = g.shellWidth * lerp(1, 0.8, g.shellProgress);
             const dissolve = dissolveAtEnd ? 1 - smoothRamp((t - 0.78) / 0.22) : 1;
             return Object.assign({}, g, {

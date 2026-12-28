@@ -64,10 +64,10 @@ object SettingsSchema {
             key = AppConfig.APP_TRANSITION_DURATION_MS,
             section = SettingSection.TRANSITION,
             title = "过渡时长",
-            desc = "外层壳与交叉淡化总时长",
+            desc = "外层壳与交叉淡化总时长（最高 8000 ms 便于慢放审视）",
             type = SettingType.SLIDER,
             defaultValue = AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
-            min = 120, max = 1200, step = 20, unit = " ms",
+            min = 120, max = 8000, step = 20, unit = " ms",
         ),
         SettingSpec(
             key = AppConfig.GESTURES_ENABLED,

@@ -15,6 +15,10 @@
         { id: "music", name: "音乐", pkg: "com.oneplus.music", bg: "linear-gradient(145deg,#FF5C8A,#D83666)", screenBg: "#1A1218" },
         { id: "files", name: "文件", pkg: "com.google.android.files", bg: "linear-gradient(145deg,#4D9DE0,#2A75BC)", screenBg: "#121419" },
         { id: "play", name: "Play 商店", pkg: "com.android.vending", bg: "#FFFFFF", screenBg: "#121419" },
+        { id: "calendar", name: "日历", pkg: "com.android.calendar", bg: "#FFFFFF", screenBg: "#F5F7FA" },
+        { id: "weather", name: "天气", pkg: "com.oneplus.weather", bg: "linear-gradient(145deg,#4FC3F7,#1976D2)", screenBg: "#122033" },
+        { id: "notes", name: "便签", pkg: "com.android.notes", bg: "linear-gradient(145deg,#FFD54F,#FFA000)", screenBg: "#1E1A12" },
+        { id: "compass", name: "指南针", pkg: "com.android.compass", bg: "linear-gradient(145deg,#4A5263,#262C38)", screenBg: "#121419" },
     ];
 
     const DOCK = ["phone", "messages", "chrome", "camera"];

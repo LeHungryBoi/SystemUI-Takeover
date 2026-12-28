@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | `app_transition_scale_rotate_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | App 开关过渡接管总开关 |
 | `app_transition_style` | `"default"` | 当前仅开放 `"default"` | `implemented` | 仅走 Default 外层图标壳分层引擎；旧 `iphone` / `windows_phone` / `classic` / `seamless_morph` 配置值由后端统一解析为 Default |
-| `app_transition_duration_ms` | `"380"` | `120`–`1200`（步进 20） | `implemented` | 过渡总时长（ms） |
+| `app_transition_duration_ms` | `"380"` | `120`–`8000`（步进 20） | `implemented` | 过渡总时长（ms），上限 8000 便于慢放逐帧审视锚点与无跳变 |
 | `app_transition_rotation_degrees` | `"45"` | 旧遗留键（界面不再展示） | `implemented` | Classic 已下线，当前 Default 路径忽略该键 |
 | `gestures_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 边缘手势拦截总开关 |
 | `haptic_feedback_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 手势触觉反馈 |
@@ -39,12 +39,15 @@
 | `demo_inner_start_scale` | `0.66` | 打开时内层 App 视图起始宽度占全屏比例（调好后对应 Kotlin `AppShellMorph.INNER_START_SCALE`） |
 | `demo_use_snapshot` | `true` | 模拟是否有缓存任务快照参与交叉淡化 |
 | `demo_icon_anchor_mode` | `launcher_icon` | 模拟关闭时能否拿到 launcher 上报的真实图标 bounds；`fallback_dock` 展示无真实图标 bounds 时的兜底锚点 + 末段 `dissolveAtEnd` |
+| `demo_offscreen_close_mode` | `dissolve` | 图标不在当前桌面页（在另一页且不在 Dock）时的 App → Home 策略：`dissolve` 当前页收拢末段溶解（不跳页），`switch_page` 平滑滑到图标所在页精确收拢 |
 | `long_swipe_demo_show_zones` | `true` | 是否在模拟手机边缘画触控提示条 |
 
 ## 3. 交互编排契约
 
-1. **App 打开（Default）**：外层壳半径 `iconW/2` → 系统屏幕圆角；logo 与壳同步放大并淡出；缓存 snapshot 在外框内揭示 → 真实 App leash 在外框内交叉淡化接管；内层保持全屏宽高比等比放大，前中期被更快扩张的外框边界裁切。
-2. **App 关闭（Default）**：几何路径为打开的空间反序；关闭不挂旧快照层，直接由 live app 交叉淡化进图标底色，logo 在壳中心淡入。有真实图标 bounds 时精确收拢叠到图标上；无真实 bounds 时以 `fallbackIconAnchor` 落点并在 `t ∈ [0.78, 1.0]` 溶解占位图标。
+> 无 Pop-in、精确图标锚点、四方向 Recents 动画、Recents 手势路由与离屏图标关闭策略的完整硬性规则见根目录 [`design.md`](../design.md)（Web Demo 已全部实现，Android 后端部分仍为目标契约）。
+
+1. **App 打开（Default）**：首帧外壳与源图标像素一致并同帧隐藏源图标；外层壳半径 `iconW/2` → 系统屏幕圆角沿轴扩开；交叉淡化顺序不叠画（logo `[0.12,0.30]` 淡出 → snapshot `[0.30,0.48]` 淡入 → live `[0.56,0.88]` 接管；无 snapshot 时 live `[0.30,0.72]` 接管）；内层保持全屏宽高比等比放大，被更快扩张的外框边界裁切。
+2. **App 关闭（Default）**：几何路径为打开的空间反序；末帧与真图标像素对齐并同帧恢复源图标可见，无“先露桌面/错位再跳回”的 Pop-in。无真实屏上 bounds（图标在其它桌面页）时默认当前页 `fallbackIconAnchor` 收拢并末段溶解，不飞向屏外。
 3. **底部两段上滑（Demo 已实现，Android 后端契约）**：手指在底部手势区向上拖动时**不整体搬动 App 窗口**，纯矢量 SVG 箭头从手势条实时描绘生长（无方框卡片或文字胶囊 HUD）：
    - **第一段（短上滑）**：出现青色展开的箭头/屋顶形翼，松手回桌面（收墨后走 Default 关回图标过渡）。
    - **第二段（超过 `recents_arrow_trigger_height_percent`，默认 20% 屏高）**：箭翼收紧并向上叠出两层绿色后翼，确认进入最近任务；松手时整组箭头收束飞向目标卡片图标，当前窗口作为连续外轮廓缩进网格卡片。

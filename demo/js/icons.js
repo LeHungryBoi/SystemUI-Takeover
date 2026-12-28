@@ -13,6 +13,8 @@
         music: "M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z",
         calendar: "M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z",
         compass: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19z",
+        weather: "M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z",
+        notes: "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z",
     };
 
     TD.icons = {
@@ -30,8 +32,10 @@
                     return `<svg viewBox="0 0 64 64" class="icon-svg"><circle cx="32" cy="32" r="30" fill="#fff"/><path d="M32 32L13 16A25 25 0 0 1 55 16Z" fill="#EA4335"/><path d="M32 32L51 48A25 25 0 0 1 13 48Z" fill="#34A853"/><path d="M32 32L56 18A25 25 0 0 1 55 45Z" fill="#FBBC05"/><circle cx="32" cy="32" r="13" fill="#fff"/><circle cx="32" cy="32" r="10" fill="#4285F4"/></svg>`;
                 case "play":
                     return `<svg viewBox="0 0 64 64" class="icon-svg"><path d="M12 10L40 32 12 54Z" fill="#00A0FF"/><path d="M12 10L42 26 52 32 42 38Z" fill="#00D154"/><path d="M12 54L42 38 52 32 42 26Z" fill="#FF3A44" opacity=".85"/><path d="M42 26L53 29c3 1.5 3 4.5 0 6L42 38Z" fill="#FFCE00"/></svg>`;
-                default:
-                    return `<svg viewBox="0 0 24 24" class="icon-svg"><path fill="#fff" d="${P[id] || P.settings}"/></svg>`;
+                default: {
+                    const col = { mail: "#EA4335", maps: "#188038", calendar: "#1A73E8" }[id] || "#fff";
+                    return `<svg viewBox="0 0 24 24" class="icon-svg"><path fill="${col}" d="${P[id] || P.settings}"/></svg>`;
+                }
             }
         },
         // 桌面/启动器上的完整自适应图标（圆角背景 + 前景）

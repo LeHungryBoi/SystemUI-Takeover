@@ -69,16 +69,17 @@ internal object AppShellMorph {
         val g = geometryAt(t, iconBounds, fullBounds, screenCornerRadiusPx)
         val iconSide = min(iconBounds.width, iconBounds.height)
 
+        // 顺序交叉淡化不叠画：logo 先淡出干净（0.12–0.30），再进快照/真实 App，避免 logo 叠在文字上像叠开了另一个窗口
         val snapshotAlpha = if (hasSnapshot) {
-            smoothRamp((t - 0.16f) / 0.26f)
+            smoothRamp((t - 0.30f) / 0.18f)
         } else {
             0f
         }
-        val fgAlpha = 1f - smoothRamp((t - 0.20f) / 0.24f)
+        val fgAlpha = 1f - smoothRamp((t - 0.12f) / 0.18f)
         val liveAlpha = if (hasSnapshot) {
             smoothRamp((t - 0.56f) / 0.32f)
         } else {
-            smoothRamp((t - 0.28f) / 0.52f)
+            smoothRamp((t - 0.30f) / 0.42f)
         }
         // Logo scales proportionally with the expanding outer border while fading out.
         val fgSide = g.shellWidth * lerp(1f, FG_TARGET_RATIO, g.shellProgress)
@@ -124,13 +125,11 @@ internal object AppShellMorph {
             1f - smoothRamp((t - 0.14f) / 0.44f)
         }
         val snapshotAlpha = if (hasSnapshot) {
-            1f - smoothRamp((t - 0.40f) / 0.34f)
+            1f - smoothRamp((t - 0.36f) / 0.22f)
         } else {
             0f
         }
-        val fgAlpha = smoothRamp(
-            if (hasSnapshot) (t - 0.56f) / 0.34f else (t - 0.50f) / 0.34f,
-        )
+        val fgAlpha = smoothRamp((t - 0.58f) / if (hasSnapshot) 0.30f else 0.28f)
         val fgSide = g.shellWidth * lerp(1f, FG_TARGET_RATIO, g.shellProgress)
 
         val placeholderDissolve = if (dissolveAtEnd) {

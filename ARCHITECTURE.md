@@ -51,9 +51,10 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
   - `TakeoverTheme.kt` / `SettingsWidgets.kt` / `TakeoverSettingsApp.kt` 分离主题令牌、开关/滑块/分段控件卡片与五个标签页（概览 / 应用过渡 / 手势与长滑 / 最近任务 / 模块）。`backendImplemented = false` 的长滑、箭头手势等契约项会明确显示「契约预览·待接入后端」徽标，不伪装成已生效的后端功能。
   - 原有 XML 触控区配置页（`GesturesActivity`）、冻结箱、按键映射、布局备份、网格最近任务仍可从「概览」页链接进入；网格最近任务界面本身外观保持原样（仅其宿主仍内部引用 `EdgeXTheme` 以维持编译和现有配色）。
 - `/demo/` 是无构建依赖的纯 HTML/CSS/JS 交互原型（普通 `<script>` 标签 + `window.TakeoverDemo` 命名空间，支持直接双击 `index.html` 离线运行，也可 `node demo/serve.js` 本地起服务）；宽屏采用无顶栏三栏单屏布局（左控制、中自适应缩放手机、右紧凑设置，整页 100dvh 不滚动）：
-  - `js/config-schema.js` 为 Web 端唯一配置契约源，`js/morph-math.js` 逐行对应 `AppShellMorph.kt`；设置面板由 schema 自动渲染并导出配置契约 JSON / Android 字符串键值。
-  - 模拟手机支持点图标开 App、底部两段上滑（短上滑第一段松手回桌面；继续上滑超过 `recents_arrow_trigger_height_percent` 进入第二段并缩进网格卡片），拖动中以纯 SVG 路径描绘矢量箭头，第二段叠出双层后翼；左右边缘横拉用回勾箭头（未达阈值=Back）→ X 火花/双层收纳箭头（过阈值=杀应用/退后台）的变形墨迹表示，无卡片 HUD。提供 `0.3× 慢动作` 预览开关。
-  - 配置键映射、`implemented` vs `contract` 状态和交互编排契约记录在 `docs/UI_AND_GESTURE_CONTRACT.md`。
+  - `js/config-schema.js` 为 Web 端唯一配置契约源，`js/morph-math.js` 逐行对应 `AppShellMorph.kt`；设置面板由 schema 自动渲染并导出配置契约 JSON / Android 字符串键值。`app_transition_duration_ms` 范围 120–8000 ms（默认 380 ms），Android `SettingsModel` 与 `AppTransitionPolicy` clamp（`120L..8000L`）同步放开。
+  - 模拟手机桌面为 3 页横滑翻页工作区（默认停在索引 1，支持空白横滑与页码点切换，Dock 常驻）。动画编排（`anim-engine.js`）与纯矢量墨迹绘制（`ink-feedback.js`）分离，场景与 DOM/布局量取在 `phone-scene.js`。
+  - Demo 已完整实现无 Pop-in 契约（硬规则见根目录 `design.md`）：图标首末帧像素级重合（隐藏源图标同帧交接、62% 前景、无额外壳投影、顺序交叉淡化避免 logo 叠文字）、Launcher/App ↔ Recents 四方向空间连续动画（点卡片原地展开，绝不闪回桌面）、Recents 内底部短滑/二段绿箭长滑/侧滑 Back 均动画回桌面、App 内侧滑普通 Back 回上一应用；图标不在当前页时支持“当前页收拢末段溶解（默认）”或“滑到图标页精确收拢”两种策略。提供 `0.3× 慢动作` 预览开关与离屏关闭一键演示按钮。
+  - 配置键映射、`implemented` vs `contract` 状态和交互编排契约记录在 `docs/UI_AND_GESTURE_CONTRACT.md` 与根目录 `design.md`。
 
 ## App-window transitions（App 打开与关闭过渡）
 
@@ -62,7 +63,7 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
   - **外层壳**：`shellContainer` 挂在 app leash 原父容器（经 `WindowContainer.fromBinder(...)` 反射取得，失败回退旧路径）下，自身矩阵恒为单位矩阵（不缩放），只改 `setPosition`、隐藏四参 `setCrop`（`nativeSetCrop` 本地裁剪，可传播给子层）和 `setCornerRadius`。圆角半径从 `icon宽/2`（圆形）过渡到 `WindowInsets.getRoundedCorner` 读取的真实屏幕圆角（读不到时回退 `10%` 屏宽）。
   - **固定图层栈（下到上）**：`iconBg`（填满外框，作为不透明铺底）→ `snapshot`（来自 `TaskSnapshotCacheStore`）→ 真实 App 窗口 `leash`（reparent 进壳内）→ `iconFg`（logo 层，不预裁圆形 Path，由外壳统一裁剪）。
   - **内外不同速率**：外壳进度用 `smoothstep(u)`；内层从全屏尺寸的 **66%** 起步，用略滞后的 `smoothstep` 曲线涨到 `100%`，且缩放始终等比（无拉伸）。内层前中期大于外壳、被外壳圆角边界裁切揭示，再缓慢追平外框。
-  - **交叉淡化顺序**：打开 = 图标 logo 随外框按比例长大并淡出 + snapshot 在外框内淡入 → 真实 App 在 snapshot 上方淡入接管（无缓存 snapshot 时直接由图标底色淡入真实 App）；关闭 = 真实 App 直接交叉淡化进图标底色 → 图标 logo 在壳中心淡入收拢（关闭不挂 snapshot 预览层，避免旧快照闪回）。
+  - **交叉淡化顺序（不叠画）**：打开 = logo 在 `t ∈ [0.12, 0.30]` 先淡出干净 → snapshot 在 `[0.30, 0.48]` 淡入（无快照则 live 直接 `[0.30, 0.72]` 淡入）→ 真实 App 在 `[0.56, 0.88]` 淡入接管；关闭 = live 先淡出（有快照 `[0.08, 0.36]`、无快照 `[0.14, 0.58]`）→ 有快照时 snapshot `[0.36, 0.58]` 淡出 → logo 在 `t=0.58` 后淡入收拢。禁止 logo 未淡完就露出 App 文字造成双层窗口观感。
   - **锚点与收尾**：优先用 `TransitionOriginRegistry` 的真实可见图标 bounds；拿不到（如第三方桌面不上报）时用屏幕内 dock 位置的兜底正方形锚点 `fallbackIconAnchor`，且关闭时 `dissolveAtEnd = true` 让占位图标在末段平滑溶解，不画假图标后突然跳没；有真实图标 bounds 时落点精确叠在真图标上。结束时先在单个事务里把 `primary.leash` reparent 回原父容器、重置矩阵/位置/crop/radius/alpha 并隐藏外壳，释放预览表面后再调用 `finishCallback`（WM 预构建的 `mFinishTransaction` 随后重置 `windowCrop`/layer 并脱离 root leash）。取消与看门狗超时复用同一幂等清理路径。
 - 预览 Surface 使用有界 buffer 尺寸并在结束/取消/替换/失败时全部释放；外壳路径不请求系统壁纸，每帧保持传入的 wallpaper leash 可见。
 

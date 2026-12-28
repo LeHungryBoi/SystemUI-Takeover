@@ -39,6 +39,7 @@
 | `demo_inner_start_scale` | `0.66` | 打开时内层 App 视图起始宽度占全屏比例（调好后对应 Kotlin `AppShellMorph.INNER_START_SCALE`） |
 | `demo_use_snapshot` | `true` | 模拟是否有缓存任务快照参与交叉淡化 |
 | `demo_icon_anchor_mode` | `launcher_icon` | 模拟关闭时能否拿到 launcher 上报的真实图标 bounds；`fallback_dock` 展示无真实图标 bounds 时的兜底锚点 + 末段 `dissolveAtEnd` |
+| `demo_close_inner_scale` | `0.85`（0.5–1.0） | 关闭时内层 App 图像慢速 zoom 终点比例：外框按原速缩到图标大小，内层图像只缩到该比例（越接近 1 图像缩放越慢、壳内越呈放大裁切）；同时 live 保持不透明到 `t=0.54` 再于 `[0.54,0.82]` 淡入图标底色 |
 | `demo_offscreen_close_mode` | `dissolve` | 图标不在当前桌面页（在另一页且不在 Dock）时的 App → Home 策略：`dissolve` 当前页收拢末段溶解（不跳页），`switch_page` 平滑滑到图标所在页精确收拢 |
 | `long_swipe_demo_show_zones` | `true` | 是否在模拟手机边缘画触控提示条 |
 
@@ -47,7 +48,7 @@
 > 无 Pop-in、精确图标锚点、四方向 Recents 动画、Recents 手势路由与离屏图标关闭策略的完整硬性规则见根目录 [`design.md`](../design.md)（Web Demo 已全部实现，Android 后端部分仍为目标契约）。
 
 1. **App 打开（Default）**：首帧外壳与源图标像素一致并同帧隐藏源图标；外层壳半径 `iconW/2` → 系统屏幕圆角沿轴扩开；交叉淡化顺序不叠画（logo `[0.12,0.30]` 淡出 → snapshot `[0.30,0.48]` 淡入 → live `[0.56,0.88]` 接管；无 snapshot 时 live `[0.30,0.72]` 接管）；内层保持全屏宽高比等比放大，被更快扩张的外框边界裁切。
-2. **App 关闭（Default）**：几何路径为打开的空间反序；末帧与真图标像素对齐并同帧恢复源图标可见，无“先露桌面/错位再跳回”的 Pop-in。无真实屏上 bounds（图标在其它桌面页）时默认当前页 `fallbackIconAnchor` 收拢并末段溶解，不飞向屏外。
+2. **App 关闭（Default）**：外层壳几何路径保持原速收缩，Demo 内层 App 图像以更小速率 zoom out（`innerScale` 从 1 降至 `demo_close_inner_scale` 默认 0.85，中心跟随外壳中心，壳内呈放大裁切）并在 `[0.54,0.82]` 再淡入图标底色、logo `[0.82,1.0]` 收拢；末帧与真图标像素对齐并同帧恢复源图标可见，无“先露桌面/错位再跳回”的 Pop-in。无真实屏上 bounds（图标在其它桌面页）时默认当前页 `fallbackIconAnchor` 收拢并末段溶解，不飞向屏外。
 3. **底部两段上滑（Demo 已实现，Android 后端契约）**：手指在底部手势区向上拖动时**不整体搬动 App 窗口**，纯矢量 SVG 箭头从手势条实时描绘生长（无方框卡片或文字胶囊 HUD）：
    - **第一段（短上滑）**：出现青色展开的箭头/屋顶形翼，松手回桌面（收墨后走 Default 关回图标过渡）。
    - **第二段（超过 `recents_arrow_trigger_height_percent`，默认 20% 屏高）**：箭翼收紧并向上叠出两层绿色后翼，确认进入最近任务；松手时整组箭头收束飞向目标卡片图标，当前窗口作为连续外轮廓缩进网格卡片。

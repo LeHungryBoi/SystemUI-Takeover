@@ -1,4 +1,4 @@
-// AppShellMorph.kt 的逐行 JS 对应实现（增加 innerStartScale 参数用于 Demo 滑块调参）。
+// AppShellMorph.kt 的逐行 JS 对应实现；打开与 AppShellMorph.kt 一致，关闭额外支持内层慢速 zoom（closeInnerEndScale，供 Demo 调参确认后再回移植 Kotlin）。
 (function () {
     const TD = (window.TakeoverDemo = window.TakeoverDemo || {});
     const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -82,16 +82,31 @@
             });
         },
 
-        computeClose(rawFraction, icon, full, screenRadius, hasSnapshot, dissolveAtEnd) {
+        computeClose(rawFraction, icon, full, screenRadius, hasSnapshot, dissolveAtEnd, closeInnerEndScale = 0.85) {
             const t = clamp01(rawFraction);
-            // 关闭与打开共用同一内层起始比例（由调用方固定为 0.66 或与打开对称）
+            // 外层壳几何与收缩速度完全不变（仍是 smoothRamp(1-t)）
             const g = geometryAt(1 - t, icon, full, screenRadius, 0.66);
-            const liveAlpha = hasSnapshot ? 1 - smoothRamp((t - 0.08) / 0.28) : 1 - smoothRamp((t - 0.14) / 0.44);
-            const snapshotAlpha = hasSnapshot ? 1 - smoothRamp((t - 0.36) / 0.22) : 0;
-            const fgAlpha = smoothRamp(hasSnapshot ? (t - 0.58) / 0.30 : (t - 0.58) / 0.28);
+
+            // 内层 App 图像以更小速率 zoom out：比例只从 1 缓慢降到 closeInnerEndScale（默认 0.85，外框却缩到 ~0.13），
+            // 因此在外框收缩过程中壳内始终是偏放大的 App 图像裁切，而不是跟着外框一起缩成微缩整屏。
+            const pZoom = smoothRamp((t - 0.04) / 0.96);
+            const innerScale = lerp(1, closeInnerEndScale, pZoom);
+            const iw = full.width * innerScale;
+            const ih = full.height * innerScale;
+            // 内层中心与外框中心对齐（首末点分别等于全屏中心与图标中心），裁切框内构图稳定且不会露底
+            const icx = g.shellLeft + g.shellWidth / 2;
+            const icy = g.shellTop + g.shellHeight / 2;
+            const innerLeft = icx - iw / 2;
+            const innerTop = icy - ih / 2;
+
+            // 让 App 图像在大部分收缩过程中保持清晰不透明地缩放，后段再淡入图标底色与 logo（顺序不叠画）
+            const liveAlpha = 1 - smoothRamp((t - 0.54) / 0.28);
+            const snapshotAlpha = 0;
+            const fgAlpha = smoothRamp((t - 0.82) / 0.18);
             const fgSide = g.shellWidth * lerp(1, 0.8, g.shellProgress);
-            const dissolve = dissolveAtEnd ? 1 - smoothRamp((t - 0.78) / 0.22) : 1;
+            const dissolve = dissolveAtEnd ? 1 - smoothRamp((t - 0.80) / 0.20) : 1;
             return Object.assign({}, g, {
+                innerLeft, innerTop, innerWidth: iw, innerHeight: ih,
                 liveAlpha: clamp01(liveAlpha),
                 snapshotAlpha: clamp01(snapshotAlpha),
                 iconBgAlpha: dissolve,

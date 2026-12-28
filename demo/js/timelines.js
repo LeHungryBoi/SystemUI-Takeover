@@ -41,7 +41,7 @@
 
         function closeHome(opts = {}) {
             const { appId = "settings", resetStage = false, page = 1, forceMode = null } = opts;
-            let icon, dissolveAtEnd, useRealLanding, switchPage, targetPage, startPage, startHomeScale, info, canUseReal;
+            let icon, dissolveAtEnd, useRealLanding, switchPage, targetPage, startPage, startHomeScale, info, canUseReal, closeInnerScale;
             const tl = {
                 meta: {},
                 get durationMs() { return openDuration(); },
@@ -64,7 +64,9 @@
                     startPage = scene.state.homePage;
                     targetPage = switchPage ? info.pageIndex : startPage;
                     startHomeScale = scene.getHomeScale();
-                    tl.meta = { appId, useRealLanding, switchPage, targetPage, iconPage: info.pageIndex, canUseReal, infoVisible: info.visible };
+                    const s = Number(store.get("demo_close_inner_scale"));
+                    closeInnerScale = Number.isFinite(s) && s > 0 ? s : 0.85;
+                    tl.meta = { appId, useRealLanding, switchPage, targetPage, iconPage: info.pageIndex, canUseReal, infoVisible: info.visible, closeInnerScale };
 
                     el.layerHome.style.display = "block";
                     prepareShell(appId, false);
@@ -74,7 +76,7 @@
                     el.layerAppSettled.style.display = "none";
                 },
                 frame(p) {
-                    applyFrame(TD.morph.computeClose(p, icon, fullBounds, SCREEN_RADIUS, false, dissolveAtEnd));
+                    applyFrame(TD.morph.computeClose(p, icon, fullBounds, SCREEN_RADIUS, false, dissolveAtEnd, closeInnerScale));
                     const e = smoothRamp(p);
                     scene.setHomeScale(lerp(startHomeScale, 1, e));
                     if (switchPage) scene.setTrackX(lerp(-startPage * W, -targetPage * W, e));

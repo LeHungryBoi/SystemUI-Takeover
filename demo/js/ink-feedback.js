@@ -1,4 +1,4 @@
-// 纯矢量手势墨迹绘制：底部描绘生长箭头 / 二段叠层绿翼，边缘回勾箭头 → X 火花（或退后台双层箭头）。
+// 纯矢量手势墨迹绘制：底部描绘生长箭头 / 二段叠层绿翼，边缘指向滑动方向的 Back 箭头 → X 火花（或双层收纳箭头）。
 // 只负责视觉路径与自身收回动画，不执行应用导航或杀进程动作。
 (function () {
     const TD = (window.TakeoverDemo = window.TakeoverDemo || {});
@@ -15,6 +15,7 @@
 
         function resetBottom() {
             el.inkBottom.removeAttribute("transform");
+            el.inkBottom.style.transform = "";
             el.inkBottom.style.opacity = "0";
             el.inkBottom.classList.remove("recents");
         }
@@ -72,7 +73,7 @@
             resetBottom();
         }
 
-        // 边缘横拉 HUD：未达阈值回勾箭头；过阈值按配置变 X 火花或双层下沉箭头
+        // 边缘横拉墨迹：Back 箭头尖端始终指向滑动方向（左滑右指 >，右滑左指 <）；过阈值变 X 火花或同向双层收纳箭头
         function updateSide(side, swipePx, anchorY) {
             const pct = (swipePx / W) * 100;
             const threshold = Number(store.get("long_swipe_back_threshold_percent")) || 80;
@@ -87,20 +88,20 @@
             const dir = side === "left" ? 1 : -1;
             const ox = side === "left" ? 2 : W - 2;
             const y = anchorY || H * 0.46;
-            const ex = ox + dir * Math.min(225, swipePx * 0.82);
-            const stemD = `M ${ox} ${y} C ${ox + dir * 30} ${y - 12}, ${ex - dir * 42} ${y + 10}, ${ex} ${y}`;
+            const ex = ox + dir * Math.min(235, 24 + Math.max(0, swipePx) * 0.86);
+            const stemEndX = ex - dir * 3;
+            const stemD = `M ${ox} ${y} C ${ox + dir * 30} ${y - 12}, ${stemEndX - dir * 42} ${y + 8}, ${stemEndX} ${y}`;
             drawPath(el.inkSideStem, stemD, swipePx / 22);
             drawPath(el.inkSideGlow, stemD, swipePx / 22);
 
             el.inkSideHead.style.opacity = "1";
             el.inkSideExtra.style.opacity = "0";
             if (!reached) {
-                const tipX = ex - dir * 18;
-                const wingX = ex + dir * 3;
-                el.inkSideHead.setAttribute("d", `M ${wingX} ${y - 16} L ${tipX} ${y} L ${wingX} ${y + 16}`);
+                // Back 箭头：tip 在最前端 ex，两翼在 ex - dir*20 向后张开 → 指向滑动方向
+                el.inkSideHead.setAttribute("d", `M ${ex - dir * 20} ${y - 15} L ${ex} ${y} L ${ex - dir * 20} ${y + 15}`);
                 el.inkSideHead.style.strokeDasharray = "none";
             } else if (killReached) {
-                const cx = ex - dir * 4, r = 16;
+                const cx = ex - dir * 8, r = 16;
                 el.inkSideHead.setAttribute("d", `M ${cx - r} ${y - r} L ${cx + r} ${y + r} M ${cx - r} ${y + r} L ${cx + r} ${y - r}`);
                 el.inkSideHead.style.strokeDasharray = "none";
                 el.inkSideStem.style.opacity = "0.42";
@@ -113,9 +114,10 @@
                     line.style.strokeDasharray = "none";
                 });
             } else {
+                // 双层同向箭头 » / «
                 el.inkSideExtra.style.opacity = "1";
-                el.inkSideHead.setAttribute("d", `M ${ex - dir * 18} ${y - 14} L ${ex} ${y + 8} L ${ex + dir * 18} ${y - 14}`);
-                el.inkSideExtra.setAttribute("d", `M ${ex - dir * 12} ${y - 26} L ${ex + dir * 4} ${y - 10} L ${ex + dir * 20} ${y - 26}`);
+                el.inkSideHead.setAttribute("d", `M ${ex - dir * 16} ${y - 13} L ${ex} ${y} L ${ex - dir * 16} ${y + 13}`);
+                el.inkSideExtra.setAttribute("d", `M ${ex - dir * 30} ${y - 13} L ${ex - dir * 14} ${y} L ${ex - dir * 30} ${y + 13}`);
                 el.inkSideHead.style.strokeDasharray = "none";
                 el.inkSideExtra.style.strokeDasharray = "none";
             }

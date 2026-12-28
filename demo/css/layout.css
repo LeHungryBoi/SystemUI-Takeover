@@ -45,8 +45,31 @@ button { cursor: pointer; }
 .hint .keys { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 11px; color: var(--text-muted); }
 .last-action { font-size: 11.5px; color: var(--accent); font-weight: 600; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.stage-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+.stage-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; gap: 12px; }
 .phone-fit { position: relative; flex: 0 0 auto; }
+
+/* 逐帧命令进度条（手机下方紧凑控制条） */
+.scrub-dock {
+  width: min(100%, 560px); flex: 0 0 auto; background: rgba(20, 26, 36, .92);
+  border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+}
+.scrub-head { display: flex; align-items: center; gap: 5px; }
+.scrub-badge { font-size: 11px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.scrub-head select {
+  flex: 1; min-width: 0; background: #0f1520; color: var(--text); border: 1px solid var(--line);
+  border-radius: 7px; padding: 4px 6px; font-size: 11.5px;
+}
+.scrub-btn {
+  background: var(--card-bg-elevated); color: var(--text); border: 1px solid var(--line-strong);
+  border-radius: 7px; padding: 4px 7px; font-size: 11px; font-weight: 700; white-space: nowrap; min-width: 28px;
+}
+.scrub-btn:hover { border-color: var(--accent); color: var(--accent); }
+.scrub-btn.play { background: var(--accent); border-color: var(--accent); color: #06121c; min-width: 32px; }
+.scrub-btn.play.playing { background: var(--warn, #ffb74d); border-color: transparent; }
+.scrub-body { display: flex; align-items: center; gap: 10px; margin-top: 7px; }
+.scrub-body input[type="range"] { flex: 1; accent-color: var(--accent); margin: 0; }
+.scrub-pct { font-size: 11.5px; font-weight: 700; color: var(--accent); min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
 .phone-bezel { position: absolute; top: 0; left: 0; transform-origin: top left; }
 
 .settings-col { min-width: 0; min-height: 0; height: 100%; }

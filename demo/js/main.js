@@ -11,6 +11,8 @@
 
     TD.attachGestures(scene, store, animator);
     const panel = TD.renderSettingsPanel(store, scene, animator);
+    const scrubCtl = TD.createScrubPanel(animator);
+    TD.demoCtl = scrubCtl;
 
     store.subscribe(() => scene.applyPrefsToScene());
 
@@ -76,8 +78,10 @@
     const bezel = document.getElementById("phoneBezel");
     const fitBox = document.getElementById("phoneFit");
     function fitPhone() {
+        const dock = document.getElementById("scrubDock");
+        const dockH = dock ? dock.offsetHeight + 14 : 0;
         const stageW = fitBox.parentElement.clientWidth - 16;
-        const stageH = fitBox.parentElement.clientHeight - 12;
+        const stageH = fitBox.parentElement.clientHeight - dockH - 14;
         const scale = Math.max(0.28, Math.min(1, stageW / 410, stageH / 878));
         fitBox.style.width = (410 * scale).toFixed(1) + "px";
         fitBox.style.height = (878 * scale).toFixed(1) + "px";

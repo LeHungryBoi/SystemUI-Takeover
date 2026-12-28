@@ -112,7 +112,7 @@
                 <div class="section-heading"><h3>交互能力预览</h3><p>点击卡片切换到对应设置分组，或直接触发左侧手机演示</p></div>
                 <div class="link-cards">
                     <div class="link-row" data-nav="transition"><div><b>应用过渡设置</b><span>外层圆角壳、内层 66% 起始慢扩、图标→快照→App 交叉淡化</span></div><span>›</span></div>
-                    <div class="link-row" data-nav="gestures"><div><b>手势与边缘长滑</b><span>底部短上滑回桌面 / 二段进最近任务；边缘回勾→X 变形墨迹</span></div><span>›</span></div>
+                    <div class="link-row" data-nav="gestures"><div><b>手势与边缘长滑</b><span>底部短上滑回桌面 / 二段进最近任务；边缘内指 Back 箭头→X 变形墨迹</span></div><span>›</span></div>
                     <div class="link-row" data-nav="recents"><div><b>网格最近任务</b><span>沿用双列网格视图，窗口按形状缩进对应卡片</span></div><span>›</span></div>
                     <div class="link-row" data-act="demo-recents"><div><b>立即播放：进出最近任务空间连续动画</b><span>桌面退后 ↔ 卡片推进浮现，互为反序无硬切</span></div><span>▶</span></div>
                     <div class="link-row" data-act="demo-long"><div><b>立即播放：当前阈值的长滑动作</b><span>演示从屏幕边缘长滑达到阈值后的动作</span></div><span>▶</span></div>

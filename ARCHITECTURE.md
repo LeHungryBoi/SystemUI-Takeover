@@ -52,7 +52,8 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
   - 原有 XML 触控区配置页（`GesturesActivity`）、冻结箱、按键映射、布局备份、网格最近任务仍可从「概览」页链接进入；网格最近任务界面本身外观保持原样（仅其宿主仍内部引用 `EdgeXTheme` 以维持编译和现有配色）。
 - `/demo/` 是无构建依赖的纯 HTML/CSS/JS 交互原型（普通 `<script>` 标签 + `window.TakeoverDemo` 命名空间，支持直接双击 `index.html` 离线运行，也可 `node demo/serve.js` 本地起服务）；宽屏采用无顶栏三栏单屏布局（左控制、中自适应缩放手机、右紧凑设置，整页 100dvh 不滚动）：
   - `js/config-schema.js` 为 Web 端唯一配置契约源，`js/morph-math.js` 逐行对应 `AppShellMorph.kt`；设置面板由 schema 自动渲染并导出配置契约 JSON / Android 字符串键值。`app_transition_duration_ms` 范围 120–8000 ms（默认 380 ms），Android `SettingsModel` 与 `AppTransitionPolicy` clamp（`120L..8000L`）同步放开。
-  - 模拟手机桌面为 3 页横滑翻页工作区（默认停在索引 1，支持空白横滑与页码点切换，Dock 常驻）。动画编排（`anim-engine.js`）与纯矢量墨迹绘制（`ink-feedback.js`）分离，场景与 DOM/布局量取在 `phone-scene.js`。
+  - 模拟手机桌面为 3 页横滑翻页工作区（默认停在索引 1，支持空白横滑与页码点切换，Dock 常驻）。动画拆分为纯时间线 `timelines.js`（`prepare/frame(p)/commit`，`frame(p)` 纯渲染可任意 seek）、编排引擎 `anim-engine.js`（实时播放与 `seekScenario/playScenario` 共用 `frame(p)`）与纯矢量墨迹绘制 `ink-feedback.js`（边缘 Back 箭头指向滑动方向内指），场景与 DOM/布局量取在 `phone-scene.js`。
+  - 手机下方有「逐帧审视」进度条面板（`scrub-panel.js`）：场景下拉 + 0.1% 进度滑块 + `±1%` 步进 + 播放/暂停，并暴露 `window.TD.demoCtl`（`list/seek/play/pause/toggle/step/state`）供外部脚本或 Agent 直接跳到任意动画百分比，无需模拟手势拖拽。
   - Demo 已完整实现无 Pop-in 契约（硬规则见根目录 `design.md`）：图标首末帧像素级重合（隐藏源图标同帧交接、62% 前景、无额外壳投影、顺序交叉淡化避免 logo 叠文字）、Launcher/App ↔ Recents 四方向空间连续动画（点卡片原地展开，绝不闪回桌面）、Recents 内底部短滑/二段绿箭长滑/侧滑 Back 均动画回桌面、App 内侧滑普通 Back 回上一应用；图标不在当前页时支持“当前页收拢末段溶解（默认）”或“滑到图标页精确收拢”两种策略。提供 `0.3× 慢动作` 预览开关与离屏关闭一键演示按钮。
   - 配置键映射、`implemented` vs `contract` 状态和交互编排契约记录在 `docs/UI_AND_GESTURE_CONTRACT.md` 与根目录 `design.md`。
 

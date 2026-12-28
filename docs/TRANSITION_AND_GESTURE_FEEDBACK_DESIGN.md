@@ -10,7 +10,7 @@
   - 内层从全屏 **66%** 等比起步、按更慢曲线扩到 100% 并被外框裁切；logo 随外框宽度比例同步缩放并淡出。
   - 关闭无真实图标 bounds 时用屏幕内兜底图标锚点 + 末段平滑溶解（`dissolveAtEnd`），不出现假图标交接后跳没；结束时先 reparent 复原 live leash 并隐藏外壳再回调 `finishCallback`。
   - 非 Default 预设（Windows Phone / iPhone / Classic / 旧 `seamless_morph`）暂时从设置模型下线，`AppTransitionPolicy.resolveStyle` 一律解析为 Default；旧底层计算函数暂留但不再由配置触发。
-- **Web Demo 手势墨迹预览**：`demo/` 已实现底部两段上滑（短上滑=回桌面，超过 `recents_arrow_trigger_height_percent` 二段阈值=最近任务）与纯 SVG 描绘箭头/叠层后翼反馈，以及边缘回勾箭头→杀应用 X 火花（或退后台双层箭头）的变形反馈；Android 端对应手势 Hook 尚未接入。
+- **Web Demo 手势墨迹预览**：`demo/` 已实现底部两段上滑（短上滑=回桌面，超过 `recents_arrow_trigger_height_percent` 二段阈值=最近任务）与纯 SVG 描绘箭头/叠层后翼反馈，以及边缘指向滑动方向的 Back 箭头→杀应用 X 火花（或退后台同向双层箭头）的变形反馈；Android 端对应手势 Hook 尚未接入。
 - **Snapshot 回退**：仅在有缓存 `TaskSnapshotCacheStore` 快照时叠加 snapshot 预览；无快照时图标直接与真实 App 窗口交叉淡化，不出现空帧。
 - **Web Demo 无 Pop-in 与四方向 Recents 动画**：根目录 `design.md` 定义精确锚点、禁 Pop-in、四方向空间连续过渡、Recents 内手势路由与离屏图标 App → Home 策略，已在 `demo/` 完整实现并浏览器验证；下方 `Recents transitions are four distinct directions` 的交互方向定义与 Demo 一致。
 - **尚未接入/未实现（Android 运行时）**：Android 端多页 Launcher ↔ Recents / App ↔ Recents 路由专属编排与点卡片原地展开（Web Demo 已实现，Android 侧仍为目标契约）、Android 运行时手势识别墨迹 overlay、Android 边缘长滑手势。

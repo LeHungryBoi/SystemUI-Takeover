@@ -9,18 +9,14 @@
   - 外层壳不缩放（单位矩阵），只用 `setPosition` + 反射四参 `setCrop`（`nativeSetCrop` 本地裁剪，传播给子层）+ `setCornerRadius`，圆角从 `icon宽/2` 圆过渡为 `WindowInsets.getRoundedCorner` 屏幕圆角。注意 `setCrop(sc, Rect)` 是 `windowCrop`，不裁剪子层，禁止用于外壳裁剪。
   - 内层从全屏 **66%** 等比起步、按更慢曲线扩到 100% 并被外框裁切；logo 随外框宽度比例同步缩放并淡出。
   - 关闭无真实图标 bounds 时用屏幕内兜底图标锚点 + 末段平滑溶解（`dissolveAtEnd`），不出现假图标交接后跳没；结束时先 reparent 复原 live leash 并隐藏外壳再回调 `finishCallback`。
-  - Windows Phone、iPhone、Classic 预设保留原有实现与单元测试契约。
+  - 非 Default 预设（Windows Phone / iPhone / Classic / 旧 `seamless_morph`）暂时从设置模型下线，`AppTransitionPolicy.resolveStyle` 一律解析为 Default；旧底层计算函数暂留但不再由配置触发。
+- **Web Demo 手势墨迹预览**：`demo/` 已实现底部两段上滑（短上滑=回桌面，超过 `recents_arrow_trigger_height_percent` 二段阈值=最近任务）与纯 SVG 描绘箭头/叠层后翼反馈，以及边缘回勾箭头→杀应用 X 火花（或退后台双层箭头）的变形反馈；Android 端对应手势 Hook 尚未接入。
 - **Snapshot 回退**：仅在有缓存 `TaskSnapshotCacheStore` 快照时叠加 snapshot 预览；无快照时图标直接与真实 App 窗口交叉淡化，不出现空帧。
-- **尚未接入/未实现（本轮明确不做）**：独立的 Launcher ↔ Recents 与 App ↔ Recents 路由专属编排（下方 `Recents transitions are four distinct directions` 一节起仍为目标契约）、动画手势识别反馈 overlay、边缘长滑手势。
+- **尚未接入/未实现**：独立的 Launcher ↔ Recents 与 App ↔ Recents 路由专属编排（下方 `Recents transitions are four distinct directions` 一节起仍为目标契约）、Android 运行时手势识别墨迹 overlay、Android 边缘长滑手势。
 
-## Motion system: presets are not routes
+## Motion system: Default only for now
 
-Expose a small number of recognizable animation presets rather than adding a separate selector for every transition:
-
-- **Default** — the layered icon-shell morph described in the previous section (implemented).
-- **Windows Phone** — a deliberate tile-based motion language: crisp directional movement, slight perspective, and restrained stagger. It should feel like a spatial surface, not a generic fade.
-- **iPhone** — a spring-driven zoom/push language with controlled overshoot and a clean settle.
-- **Classic** — retain the existing scale/rotation behavior as the legacy spinning option.
+- **Default** — the layered icon-shell morph described in the previous section (the only selectable transition style; stored legacy preset values resolve to Default).
 
 The selected preset controls the shared motion character, timing, easing, and surface treatment. It does not collapse distinct navigation routes into one animation. Preserve route-specific choreography and reverse it on the way back.
 

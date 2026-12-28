@@ -15,6 +15,8 @@
                 });
             }
         } catch (_) {}
+        // 过渡风格暂时只开放 Default，清掉本地缓存的旧风格选择
+        state.app_transition_style = "default";
 
         function persist() {
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
@@ -29,6 +31,7 @@
             get(key) { return state[key]; },
             all() { return Object.assign({}, state); },
             set(key, value) {
+                if (key === "app_transition_style") value = "default";
                 if (state[key] === value) return;
                 state[key] = value;
                 emit();

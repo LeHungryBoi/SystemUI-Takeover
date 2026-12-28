@@ -27,13 +27,20 @@
             });
         }
 
+        function resetInkGroup(group) {
+            group.removeAttribute("transform");
+            group.style.opacity = "0";
+        }
+
         // 立即取消正在播放的时间线（不推进最后一帧）
         function cancelAll() {
             token++;
             el.shellOverlay.style.display = "none";
             el.shellOverlay.style.opacity = "1";
-            el.arrowChip.style.opacity = "0";
-            el.arrowHint.style.opacity = "0";
+            resetInkGroup(el.inkBottom);
+            resetInkGroup(el.inkSide);
+            el.inkBottom.classList.remove("recents");
+            el.inkSide.classList.remove("reached", "bg-mode");
             el.layerHome.style.transform = "";
             el.layerHome.style.display = "block";
         }
@@ -89,63 +96,11 @@
 
         function openDuration() { return Number(store.get("app_transition_duration_ms")) || 380; }
 
-        // 非 Default 预设的轻量对比演示（Classic / iPhone / Windows Phone）
-        async function playPreset(appId, opening, iconBounds) {
-            const style = store.get("app_transition_style");
-            const dur = openDuration();
-            const icon = iconBounds || TD.morph.fallbackIconAnchor(fullBounds);
-            prepareShell(appId, false);
-            el.shellOuter.style.transformOrigin = "center center";
-            el.shellBg.style.opacity = "0";
-            el.shellFg.style.opacity = "0";
-            el.shellSnap.style.display = "none";
-            el.shellLive.style.opacity = "1";
-            el.shellLive.style.width = W + "px";
-            el.shellLive.style.height = H + "px";
-            el.shellLive.style.transform = "none";
-            el.shellOuter.style.width = W + "px";
-            el.shellOuter.style.height = H + "px";
-            el.shellOuter.style.borderRadius = "28px";
-            el.shellOuter.style.clipPath = "inset(0px round 28px)";
-
-            const ok = await run(dur, (p) => {
-                let scale, alpha = 1, rotate = 0, ry = 0, cx, cy;
-                const t = opening ? p : 1 - p;
-                if (style === "classic") {
-                    scale = TD.morph.lerp(0.18, 1, t);
-                    rotate = (1 - t) * Number(store.get("app_transition_rotation_degrees")) * (opening ? -1 : 1);
-                } else if (style === "iphone") {
-                    const s = 1 - Math.exp(-6.5 * t) * Math.cos(11 * t);
-                    scale = TD.morph.lerp(0.28, 1, s);
-                } else {
-                    scale = TD.morph.lerp(0.55, 1, t);
-                    ry = (1 - t) * (opening ? -65 : 65);
-                }
-                cx = TD.morph.lerp(fullBounds.centerX, icon.centerX, 1 - t);
-                cy = TD.morph.lerp(fullBounds.centerY, icon.centerY, 1 - t);
-                alpha = style === "windows_phone" ? 1 : TD.morph.clamp01(t * 2.4);
-                el.shellOuter.style.transform = `translate3d(${cx - W / 2}px, ${cy - H / 2}px, 0) rotate(${rotate}deg) rotateY(${ry}deg) scale(${scale})`;
-                el.shellOverlay.style.opacity = alpha;
-            });
-            el.shellOverlay.style.opacity = "1";
-            el.shellOverlay.style.display = "none";
-            el.shellOuter.style.transformOrigin = "0 0";
-            if (ok) {
-                if (opening) scene.showSettledApp(appId); else scene.showHome();
-            }
-            return ok;
-        }
-
         async function openFromIcon(appId, iconRectOverride) {
-            const style = store.get("app_transition_style");
             const icon = iconRectOverride || scene.iconRect(appId) || TD.morph.fallbackIconAnchor(fullBounds);
             if (!store.get("app_transition_scale_rotate_enabled")) {
                 scene.showSettledApp(appId);
                 scene.toast("过渡开关已关闭：直接打开 " + TD.apps.nameOf(appId));
-                return;
-            }
-            if (style !== "default") {
-                await playPreset(appId, true, icon);
                 return;
             }
             el.layerAppSettled.style.display = "none";
@@ -168,8 +123,7 @@
             // 从网格卡片点开：以卡片预览矩形为起始壳放大到全屏（外层壳约束内层等比展开）
             const cardR = scene.cardRect(appId);
             if (!cardR) { openFromIcon(appId); return; }
-            const style = store.get("app_transition_style");
-            if (style !== "default" || !store.get("app_transition_scale_rotate_enabled")) {
+            if (!store.get("app_transition_scale_rotate_enabled")) {
                 openFromIcon(appId); return;
             }
             el.layerRecents.style.display = "none";
@@ -202,14 +156,13 @@
             }
             if (scene.state.mode !== "app") return;
             const appId = scene.state.currentApp;
-            const style = store.get("app_transition_style");
             const anchorMode = store.get("demo_icon_anchor_mode");
             const realAnchor = anchorMode === "launcher_icon" ? scene.iconRect(appId) : null;
             const icon = realAnchor || TD.morph.fallbackIconAnchor(fullBounds);
-            const dissolveAtEnd = !realAnchor && style === "default";
+            const dissolveAtEnd = !realAnchor;
 
-            if (style !== "default" || !store.get("app_transition_scale_rotate_enabled")) {
-                await playPreset(appId, false, icon);
+            if (!store.get("app_transition_scale_rotate_enabled")) {
+                scene.showHome();
                 if (!opts.silent) scene.toast(`关闭 ${TD.apps.nameOf(appId)} → 桌面`);
                 return;
             }
@@ -230,13 +183,25 @@
             }
         }
 
-        // ---- 上滑箭头手势：拖动时 App 窗口保持不动，只升箭头 ----
+        // ---- 纯矢量手势墨迹：底部箭头绘制 → 回桌面屋顶 → 叠层箭头（最近任务） ----
+        const bottomInk = { tipX: W / 2, tipY: H - 120 };
+
+        function drawPath(node, d, progress) {
+            node.setAttribute("d", d);
+            node.style.strokeDasharray = "1";
+            node.style.strokeDashoffset = String(1 - TD.morph.clamp01(progress));
+        }
+
+        function resetBottomInk() {
+            el.inkBottom.removeAttribute("transform");
+            el.inkBottom.style.opacity = "0";
+            el.inkBottom.classList.remove("recents");
+        }
+
         function beginArrow() {
             cancelAll();
-            // 不改动窗口位置，仅重置 home transform
             el.layerHome.style.transform = "";
-            el.arrowChip.style.opacity = "0";
-            el.arrowHint.style.opacity = "0";
+            el.inkBottom.style.opacity = "1";
             updateArrowDrag(0, arrowMaxDrag());
         }
 
@@ -246,74 +211,90 @@
         }
 
         function updateArrowDrag(dragPx, maxDragPx) {
-            const p = TD.morph.clamp01(dragPx / maxDragPx);
-            const size = 64 + p * 10;
-            const x = W / 2 - size / 2;
-            const y = (H - 92) - dragPx * 0.78;
-            el.arrowChip.style.width = size + "px";
-            el.arrowChip.style.height = size + "px";
-            el.arrowChip.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${1 + 0.08 * Math.sin(p * Math.PI)})`;
-            el.arrowChip.style.opacity = String(TD.morph.clamp01(dragPx / 18));
-            const reached = p >= 1;
-            el.arrowChip.style.borderColor = reached ? "#4ade80" : "rgba(92,200,255,.9)";
-            el.arrowChip.style.boxShadow = reached ? "0 0 30px rgba(74,222,128,.55)" : "0 0 24px rgba(92,200,255,.45)";
-            el.arrowHint.style.left = "50%";
-            el.arrowHint.style.top = Math.max(120, y - 38) + "px";
-            el.arrowHint.textContent = reached ? "松手进入网格最近任务" : `上滑中 ${Math.round(p * 100)}% · 松开取消`;
-            el.arrowHint.style.opacity = String(TD.morph.clamp01((dragPx - 8) / 20));
+            const maxDrag = maxDragPx || arrowMaxDrag();
+            const p = TD.morph.clamp01(dragPx / maxDrag);
+            const reached = dragPx >= maxDrag;
+            const baseY = H - 28;
+            const tipY = baseY - Math.min(190, 18 + dragPx * 0.86);
+            bottomInk.tipX = W / 2;
+            bottomInk.tipY = tipY;
+
+            el.inkBottom.style.opacity = "1";
+            el.inkBottom.classList.toggle("recents", reached);
+            const stemD = `M ${W / 2} ${baseY} C ${W / 2} ${baseY - 36}, ${W / 2} ${tipY + 46}, ${W / 2} ${tipY}`;
+            drawPath(el.inkBottomStem, stemD, dragPx / 26);
+            drawPath(el.inkBottomGlow, stemD, dragPx / 26);
+
+            // 第一段是展开的“回家屋顶/箭翼”；逼近第二段时收紧成锐箭头，过阈值再长出两层叠翼
+            const tighten = TD.morph.clamp01((p - 0.45) / 0.55);
+            const wing = 23 - tighten * 4 + Math.sin(p * Math.PI) * 3;
+            const wingDrop = 21 - tighten * 7;
+            const headD = `M ${W / 2 - wing} ${tipY + wingDrop} Q ${W / 2 - wing * 0.42} ${tipY + wingDrop * 0.25} ${W / 2} ${tipY} Q ${W / 2 + wing * 0.42} ${tipY + wingDrop * 0.25} ${W / 2 + wing} ${tipY + wingDrop}`;
+            el.inkBottomHead.setAttribute("d", headD);
+            el.inkBottomHead.style.opacity = String(TD.morph.clamp01((dragPx - 6) / 16));
+
+            const chevD = (cy, half) => `M ${W / 2 - half} ${cy + 10} Q ${W / 2 - half * 0.4} ${cy + 2} ${W / 2} ${cy - 5} Q ${W / 2 + half * 0.4} ${cy + 2} ${W / 2 + half} ${cy + 10}`;
+            el.inkBottomChev1.setAttribute("d", chevD(tipY - 34, 24));
+            el.inkBottomChev2.setAttribute("d", chevD(tipY - 66, 19));
+            return reached;
         }
 
         async function cancelArrow() {
-            const startTf = el.arrowChip.style.transform;
-            const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(startTf);
-            const sx = m ? Number(m[1]) : W / 2 - 32, sy = m ? Number(m[2]) : H - 92;
-            const tx = W / 2 - 32, ty = H - 74;
-            await run(200, (p) => {
+            if (el.inkBottom.style.opacity === "0") return;
+            await run(160, (p) => {
                 const e = TD.morph.easeOutCubic(p);
-                el.arrowChip.style.transform = `translate3d(${TD.morph.lerp(sx, tx, e)}px, ${TD.morph.lerp(sy, ty, e)}px, 0) scale(1)`;
-                el.arrowChip.style.opacity = String(1 - e);
-                el.arrowHint.style.opacity = "0";
+                el.inkBottom.setAttribute("transform", `translate(0 ${e * 28})`);
+                el.inkBottom.style.opacity = String(1 - e);
             });
-            el.arrowChip.style.opacity = "0";
+            resetBottomInk();
+        }
+
+        // 第一段松手：箭头下沉收回手势条，随后执行 Default 回桌面过渡
+        async function commitInkToHome() {
+            await run(175, (p) => {
+                const e = TD.morph.easeInOutCubic(p);
+                el.inkBottom.setAttribute("transform", `translate(0 ${e * 42})`);
+                el.inkBottom.style.opacity = String(1 - e);
+            });
+            resetBottomInk();
+            if (scene.state.mode === "app") await closeToHome();
+            else if (scene.state.mode === "recents") { scene.showHome(); scene.toast("返回桌面"); }
+            else scene.toast("已在桌面（第一段上滑）");
         }
 
         async function commitArrowToRecents() {
-            const my = token;
+            const chipSX = bottomInk.tipX;
+            const chipSY = bottomInk.tipY;
             if (scene.state.mode !== "app") {
-                el.arrowChip.style.opacity = "0";
-                el.arrowHint.style.opacity = "0";
+                await run(150, (p) => { el.inkBottom.style.opacity = String(1 - p); });
+                resetBottomInk();
                 scene.showRecents();
-                scene.toast("进入网格最近任务");
+                scene.toast("第二段上滑：进入网格最近任务");
                 return;
             }
             const appId = scene.state.currentApp;
             scene.addTaskToFront(appId);
-            // 先把网格层渲染在外壳下方，隐藏目标卡片，由外壳来“占位缩进”
             scene.showRecents();
             const card = el.layerRecents.querySelector(`.recents-card[data-task-id="${appId}"]`);
             const preview = card && card.querySelector(".rc-preview");
             const iconEl = card && card.querySelector(".rc-head .adaptive-icon");
-            if (!preview) { scene.showRecents(); return; }
+            if (!preview) { resetBottomInk(); scene.showRecents(); return; }
             card.style.visibility = "hidden";
             el.layerRecents.style.background = "rgba(10, 15, 24, .82)";
             el.layerRecents.style.backdropFilter = "none";
             const cardR = scene.localRect(preview);
             const iconR = iconEl ? scene.localRect(iconEl) : null;
 
-            // 重新挂载全屏外壳（不缩放外框，由内层平滑缩放贴合卡片）
             el.layerAppSettled.style.display = "none";
             prepareShell(appId, false);
             el.shellBg.style.opacity = "0";
             el.shellFg.style.opacity = "0";
 
-            const chipStartM = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(el.arrowChip.style.transform);
-            const chipSX = chipStartM ? Number(chipStartM[1]) + 32 : W / 2;
-            const chipSY = chipStartM ? Number(chipStartM[2]) + 32 : H - 150;
-            el.arrowHint.style.opacity = "0";
-
             const dur = Math.max(280, openDuration());
             const doShapeMorph = store.get("recents_shape_morph_to_card");
             const myRun = token + 1;
+            const targetX = iconR ? iconR.left + iconR.width / 2 : cardR.centerX;
+            const targetY = iconR ? iconR.top + iconR.height / 2 : cardR.top;
 
             const finished = await run(dur, (raw) => {
                 const p = TD.morph.easeInOutCubic(raw);
@@ -322,7 +303,6 @@
                 const w = TD.morph.lerp(W, cardR.width, p);
                 const h = TD.morph.lerp(H, cardR.height, p);
                 const r = TD.morph.lerp(SCREEN_RADIUS, 6, p);
-                // 内层比外框略慢追平：外框轮廓先收敛，内部内容等比跟着缩
                 const innerP = TD.morph.easeInOutCubic(TD.morph.clamp01((raw - 0.07) / 0.93));
                 const iw = TD.morph.lerp(W, cardR.width, doShapeMorph ? innerP : p);
                 const ih = TD.morph.lerp(H, cardR.height, doShapeMorph ? innerP : p);
@@ -336,16 +316,13 @@
                     fgCenterX: l + w / 2, fgCenterY: t + h / 2, fgSidePx: 0, fgAlpha: 0,
                 });
 
-                // 箭头飞向卡片左上角的应用图标位置
-                if (iconR) {
-                    const ix = TD.morph.lerp(chipSX - 32, iconR.left, p);
-                    const iy = TD.morph.lerp(chipSY - 32, iconR.top, p);
-                    const s = TD.morph.lerp(1, iconR.width / 64, p);
-                    el.arrowChip.style.transform = `translate3d(${ix}px, ${iy}px, 0) scale(${s})`;
-                    el.arrowChip.style.opacity = String(raw < 0.9 ? 1 : 1 - (raw - 0.9) / 0.1);
-                } else {
-                    el.arrowChip.style.opacity = String(1 - p);
-                }
+                // 整组叠层箭头收拢成一束飞向卡片图标
+                const ix = TD.morph.lerp(chipSX, targetX, p);
+                const iy = TD.morph.lerp(chipSY, targetY, p);
+                const s = TD.morph.lerp(1, 0.32, p);
+                el.inkBottom.setAttribute("transform", `translate(${ix} ${iy}) scale(${s}) translate(${-chipSX} ${-chipSY})`);
+                const showInk = store.get("recents_arrow_feedback_enabled");
+                el.inkBottom.style.opacity = showInk ? String(raw < 0.72 ? 1 : Math.max(0, 1 - (raw - 0.72) / 0.28)) : "0";
             });
 
             if (!finished || !isCurrent(myRun)) {
@@ -353,50 +330,92 @@
                 el.layerRecents.style.background = "";
                 el.layerRecents.style.backdropFilter = "";
                 el.shellOverlay.style.display = "none";
+                resetBottomInk();
                 return;
             }
-            el.arrowChip.style.opacity = "0";
+            resetBottomInk();
             card.style.visibility = "visible";
             el.layerRecents.style.background = "";
             el.layerRecents.style.backdropFilter = "";
             el.shellOverlay.style.display = "none";
-            scene.toast("上滑确认：窗口缩进网格最近任务");
+            scene.toast("第二段上滑确认：窗口缩进网格最近任务");
         }
 
         async function simulateArrowSwipe() {
             beginArrow();
             const maxDrag = arrowMaxDrag();
-            await run(420, (p) => updateArrowDrag(maxDrag * TD.morph.easeInOutCubic(p) * 1.02, maxDrag));
+            await run(420, (p) => updateArrowDrag(maxDrag * TD.morph.easeInOutCubic(p) * 1.04, maxDrag));
             await commitArrowToRecents();
         }
 
-        // ---- 边缘长滑 HUD ----
+        // ---- 边缘手势墨迹：未达阈值是朝边缘回勾的 Back 箭头；过阈值分叉成 X 爆裂（杀应用）或双层下沉箭头（退后台） ----
         let lastEdgeState = { pct: 0, reached: false, side: "left" };
-        function updateEdgeHud(side, swipePx) {
+        function updateEdgeHud(side, swipePx, anchorY) {
             const pct = (swipePx / W) * 100;
             const threshold = Number(store.get("long_swipe_back_threshold_percent")) || 80;
             const reached = pct >= threshold;
             const action = store.get("long_swipe_back_action");
             lastEdgeState = { pct, reached, side };
 
-            el.edgeHud.classList.toggle("show", true);
-            el.edgeHud.classList.toggle("reached", reached);
-            el.edgeHud.classList.toggle("bg-mode", action === "background");
-            el.edgeHud.querySelector(".edge-hud-pct").textContent = Math.round(pct) + "%";
-            el.edgeHud.querySelector(".edge-fill").style.width = Math.min(100, pct) + "%";
-            el.edgeHud.querySelector(".edge-threshold-tick").style.left = threshold + "%";
-            const actionLabel = action === "kill" ? "关闭应用（杀进程）" : "退到后台";
-            el.edgeHud.querySelector(".edge-hud-action").textContent = reached
-                ? `松手执行：${actionLabel}（≥${threshold}%）`
-                : `未达 ${threshold}%：松手 = 普通返回`;
+            const killReached = reached && action !== "background";
+            el.inkSide.style.opacity = "1";
+            el.inkSide.classList.toggle("reached", killReached);
+            el.inkSide.classList.toggle("bg-mode", reached && action === "background");
+
+            const dir = side === "left" ? 1 : -1;
+            const ox = side === "left" ? 2 : W - 2;
+            const y = anchorY || H * 0.46;
+            const ex = ox + dir * Math.min(225, swipePx * 0.82);
+            const stemD = `M ${ox} ${y} C ${ox + dir * 30} ${y - 12}, ${ex - dir * 42} ${y + 10}, ${ex} ${y}`;
+            drawPath(el.inkSideStem, stemD, swipePx / 22);
+            drawPath(el.inkSideGlow, stemD, swipePx / 22);
+
+            el.inkSideHead.style.opacity = "1";
+            el.inkSideExtra.style.opacity = "0";
+            if (!reached) {
+                // 回勾箭头：尖端指回屏幕边缘
+                const tipX = ex - dir * 18;
+                const wingX = ex + dir * 3;
+                el.inkSideHead.setAttribute("d", `M ${wingX} ${y - 16} L ${tipX} ${y} L ${wingX} ${y + 16}`);
+                el.inkSideHead.style.strokeDasharray = "none";
+            } else if (killReached) {
+                // 杀应用：箭头头部裂成 X，外圈火花随超出阈值的距离继续绽放
+                const cx = ex - dir * 4, r = 16;
+                el.inkSideHead.setAttribute("d", `M ${cx - r} ${y - r} L ${cx + r} ${y + r} M ${cx - r} ${y + r} L ${cx + r} ${y - r}`);
+                el.inkSideHead.style.strokeDasharray = "none";
+                el.inkSideStem.style.opacity = "0.42";
+                const bloom = TD.morph.clamp01((pct - threshold) / 14);
+                const inner = 22 + bloom * 4, outer = 30 + bloom * 16;
+                el.sideSparks.forEach((line, i) => {
+                    const a = (Math.PI * 2 * i) / el.sideSparks.length + Math.PI / 8;
+                    line.setAttribute("d", `M ${cx + Math.cos(a) * inner} ${y + Math.sin(a) * inner} L ${cx + Math.cos(a) * outer} ${y + Math.sin(a) * outer}`);
+                    line.style.opacity = String(reached ? 0.65 + bloom * 0.35 : 0);
+                    line.style.strokeDasharray = "none";
+                });
+            } else {
+                // 退后台：双层下沉/收纳箭头
+                el.inkSideExtra.style.opacity = "1";
+                el.inkSideHead.setAttribute("d", `M ${ex - dir * 18} ${y - 14} L ${ex} ${y + 8} L ${ex + dir * 18} ${y - 14}`);
+                el.inkSideExtra.setAttribute("d", `M ${ex - dir * 12} ${y - 26} L ${ex + dir * 4} ${y - 10} L ${ex + dir * 20} ${y - 26}`);
+                el.inkSideHead.style.strokeDasharray = "none";
+                el.inkSideExtra.style.strokeDasharray = "none";
+            }
+            if (!killReached) el.sideSparks.forEach((line) => { line.style.opacity = "0"; });
+            el.inkSideStem.style.opacity = reached && killReached ? "0.42" : "1";
             return lastEdgeState;
         }
 
-        function hideEdgeHud() {
-            el.edgeHud.classList.remove("show");
+        async function hideEdgeHud(animate = true) {
+            if (!animate || el.inkSide.style.opacity === "0") {
+                resetInkGroup(el.inkSide);
+                return;
+            }
+            await run(140, (p) => { el.inkSide.style.opacity = String(1 - TD.morph.easeOutCubic(p)); });
+            resetInkGroup(el.inkSide);
         }
 
         async function executeEdgeRelease(reached, pctText) {
+            await hideEdgeHud(true);
             const appId = scene.state.mode === "app" ? scene.state.currentApp : scene.state.tasks[0];
             const threshold = store.get("long_swipe_back_threshold_percent");
             if (!reached) {
@@ -446,13 +465,12 @@
             await run(520, (p) => {
                 last = updateEdgeHud(side, (W * targetPct / 100) * TD.morph.easeInOutCubic(p));
             });
-            hideEdgeHud();
             await executeEdgeRelease(last.reached, last.pct);
         }
 
         return {
             openFromIcon, openFromCard, closeToHome, cancelAll,
-            beginArrow, updateArrowDrag, cancelArrow, commitArrowToRecents, simulateArrowSwipe, arrowMaxDrag,
+            beginArrow, updateArrowDrag, cancelArrow, commitArrowToRecents, commitInkToHome, simulateArrowSwipe, arrowMaxDrag,
             updateEdgeHud, hideEdgeHud, executeEdgeRelease, simulateLongSwipe,
             setSlowFactor: (f) => { slowFactor = f; },
             getSlowFactor: () => slowFactor,

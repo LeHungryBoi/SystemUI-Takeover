@@ -317,37 +317,18 @@ class AppTransitionPolicyTest {
     }
 
     @Test
-    fun allNamedTransitionPresetsResolveAndProduceDistinctMotion() {
-        val full = AppTransitionPolicy.BoundsRect(0f, 0f, 1080f, 2400f)
-        val icon = AppTransitionPolicy.BoundsRect(120f, 1740f, 300f, 1920f)
+    fun legacyNonDefaultTransitionStylesAllResolveToDefault() {
         val select: (String) -> (String, String) -> String = { style ->
             { key, default -> if (key == AppConfig.APP_TRANSITION_STYLE) style else default }
         }
-        assertEquals(
-            AppTransitionPolicy.TransitionStyle.WINDOWS_PHONE,
-            AppTransitionPolicy.resolveStyle(select(AppConfig.APP_TRANSITION_STYLE_WINDOWS_PHONE)),
-        )
-        assertEquals(
-            AppTransitionPolicy.TransitionStyle.IPHONE,
-            AppTransitionPolicy.resolveStyle(select(AppConfig.APP_TRANSITION_STYLE_IPHONE)),
-        )
-
-        val defaultFrame = AppTransitionPolicy.computeFrame(
-            AppTransitionPolicy.TransitionKind.OPEN_APP, 0.45f, 45f, full, icon,
-            AppTransitionPolicy.TransitionStyle.DEFAULT,
-        )
-        val windowsFrame = AppTransitionPolicy.computeFrame(
-            AppTransitionPolicy.TransitionKind.OPEN_APP, 0.45f, 45f, full, icon,
-            AppTransitionPolicy.TransitionStyle.WINDOWS_PHONE,
-        )
-        val iphoneFrame = AppTransitionPolicy.computeFrame(
-            AppTransitionPolicy.TransitionKind.OPEN_APP, 0.45f, 45f, full, icon,
-            AppTransitionPolicy.TransitionStyle.IPHONE,
-        )
-        assertTrue(defaultFrame.primaryRotationDeg == 0f)
-        assertTrue(windowsFrame.primaryRotationDeg != 0f)
-        assertTrue(iphoneFrame.primaryRotationDeg == 0f)
-        assertTrue(iphoneFrame.primaryScaleX!! > defaultFrame.primaryScaleX!!)
+        listOf(
+            AppConfig.APP_TRANSITION_STYLE_WINDOWS_PHONE,
+            AppConfig.APP_TRANSITION_STYLE_IPHONE,
+            AppConfig.APP_TRANSITION_STYLE_CLASSIC,
+            AppConfig.APP_TRANSITION_STYLE_SEAMLESS_MORPH,
+        ).forEach { stored ->
+            assertEquals(AppTransitionPolicy.TransitionStyle.DEFAULT, AppTransitionPolicy.resolveStyle(select(stored)))
+        }
     }
 
     @Test

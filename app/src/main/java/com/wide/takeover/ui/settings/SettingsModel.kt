@@ -53,14 +53,11 @@ object SettingsSchema {
             key = AppConfig.APP_TRANSITION_STYLE,
             section = SettingSection.TRANSITION,
             title = "过渡风格",
-            desc = "Default 为新外层壳动画；其余保留旧版实现便于对比",
+            desc = "当前仅保留 Default 外层图标壳分层过渡，其余风格暂时下线",
             type = SettingType.CHOICE,
             defaultValue = AppConfig.APP_TRANSITION_STYLE_DEFAULT,
             options = listOf(
                 SettingOption(AppConfig.APP_TRANSITION_STYLE_DEFAULT, "Default"),
-                SettingOption(AppConfig.APP_TRANSITION_STYLE_IPHONE, "iPhone"),
-                SettingOption(AppConfig.APP_TRANSITION_STYLE_WINDOWS_PHONE, "Windows"),
-                SettingOption(AppConfig.APP_TRANSITION_STYLE_CLASSIC, "Classic"),
             ),
         ),
         SettingSpec(
@@ -71,16 +68,6 @@ object SettingsSchema {
             type = SettingType.SLIDER,
             defaultValue = AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
             min = 120, max = 1200, step = 20, unit = " ms",
-        ),
-        SettingSpec(
-            key = AppConfig.APP_TRANSITION_ROTATION_DEGREES,
-            section = SettingSection.TRANSITION,
-            title = "Classic 旋转角度",
-            desc = "仅在 Classic 风格下生效的旧版旋转角",
-            type = SettingType.SLIDER,
-            defaultValue = AppConfig.APP_TRANSITION_ROTATION_DEFAULT.toInt().toString(),
-            min = 0, max = 720, step = 5, unit = "°",
-            visibleWhen = { it[AppConfig.APP_TRANSITION_STYLE] == AppConfig.APP_TRANSITION_STYLE_CLASSIC },
         ),
         SettingSpec(
             key = AppConfig.GESTURES_ENABLED,
@@ -127,8 +114,8 @@ object SettingsSchema {
         SettingSpec(
             key = "recents_arrow_feedback_enabled",
             section = SettingSection.GESTURES,
-            title = "底部上滑先出小箭头",
-            desc = "拖动上滑时不搬动整个 App 窗口，只升起小箭头；松手确认后窗口才缩进网格最近任务",
+            title = "底部两段上滑与墨迹箭头",
+            desc = "短上滑松手回桌面；继续上滑进入第二段触发最近任务（当前为契约预览）",
             type = SettingType.SWITCH,
             defaultValue = "true",
             backendImplemented = false,

@@ -14,8 +14,8 @@
 
     const triggers = [
         { label: "① 开「设置」", run: () => animator.openFromIcon("settings") },
-        { label: "② 关回桌面", run: () => animator.closeToHome() },
-        { label: "③ 上滑箭头→网格", run: () => animator.simulateArrowSwipe() },
+        { label: "② 短上滑→桌面", run: () => animator.closeToHome() },
+        { label: "③ 长上滑→网格", run: () => animator.simulateArrowSwipe() },
         { label: "④ 开「Spotify」", run: () => animator.openFromIcon("spotify") },
         { label: "⑤ 边缘长滑达标", run: () => animator.simulateLongSwipe("pass") },
         { label: "⑥ 边缘短滑未达标", run: () => animator.simulateLongSwipe("fail") },

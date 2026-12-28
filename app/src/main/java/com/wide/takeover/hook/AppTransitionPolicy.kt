@@ -123,14 +123,9 @@ internal object AppTransitionPolicy {
             AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
         ).toLongOrNull()?.coerceIn(120L, 1200L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
 
-    fun resolveStyle(resolveConfig: (String, String) -> String): TransitionStyle =
-        when (resolveConfig(AppConfig.APP_TRANSITION_STYLE, AppConfig.APP_TRANSITION_STYLE_DEFAULT)) {
-            AppConfig.APP_TRANSITION_STYLE_CLASSIC -> TransitionStyle.CLASSIC
-            AppConfig.APP_TRANSITION_STYLE_WINDOWS_PHONE -> TransitionStyle.WINDOWS_PHONE
-            AppConfig.APP_TRANSITION_STYLE_IPHONE -> TransitionStyle.IPHONE
-            AppConfig.APP_TRANSITION_STYLE_SEAMLESS_MORPH -> TransitionStyle.DEFAULT
-            else -> TransitionStyle.DEFAULT
-        }
+    // 非 Default 风格暂时下线；忽略历史配置值，避免旧偏好继续触发 glitchy 过渡。
+    fun resolveStyle(@Suppress("UNUSED_PARAMETER") resolveConfig: (String, String) -> String): TransitionStyle =
+        TransitionStyle.DEFAULT
 
     fun bottomDrawerTarget(fullBounds: BoundsRect): BoundsRect {
         val extent = (minOf(fullBounds.width, fullBounds.height) * 0.12f).coerceIn(40f, 104f)

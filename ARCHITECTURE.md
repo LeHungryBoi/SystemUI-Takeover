@@ -52,12 +52,12 @@ The target launcher edit-mode, folder-grid, page-management, and drawer interact
   - 原有 XML 触控区配置页（`GesturesActivity`）、冻结箱、按键映射、布局备份、网格最近任务仍可从「概览」页链接进入；网格最近任务界面本身外观保持原样（仅其宿主仍内部引用 `EdgeXTheme` 以维持编译和现有配色）。
 - `/demo/` 是无构建依赖的纯 HTML/CSS/JS 交互原型（普通 `<script>` 标签 + `window.TakeoverDemo` 命名空间，支持直接双击 `index.html` 离线运行，也可 `node demo/serve.js` 本地起服务）；宽屏采用无顶栏三栏单屏布局（左控制、中自适应缩放手机、右紧凑设置，整页 100dvh 不滚动）：
   - `js/config-schema.js` 为 Web 端唯一配置契约源，`js/morph-math.js` 逐行对应 `AppShellMorph.kt`；设置面板由 schema 自动渲染并导出配置契约 JSON / Android 字符串键值。
-  - 模拟手机支持点图标开 App、点底部横条关 App、底部上拖小箭头（拖动中 App 窗口不动）松手缩进网格卡片、左右边缘横拉触发长滑 HUD（默认阈值 80%、默认动作杀应用，未达阈值走普通返回），并提供 `0.3× 慢动作` 预览开关。
+  - 模拟手机支持点图标开 App、底部两段上滑（短上滑第一段松手回桌面；继续上滑超过 `recents_arrow_trigger_height_percent` 进入第二段并缩进网格卡片），拖动中以纯 SVG 路径描绘矢量箭头，第二段叠出双层后翼；左右边缘横拉用回勾箭头（未达阈值=Back）→ X 火花/双层收纳箭头（过阈值=杀应用/退后台）的变形墨迹表示，无卡片 HUD。提供 `0.3× 慢动作` 预览开关。
   - 配置键映射、`implemented` vs `contract` 状态和交互编排契约记录在 `docs/UI_AND_GESTURE_CONTRACT.md`。
 
 ## App-window transitions（App 打开与关闭过渡）
 
-- `AppTransitionHook` 仍 Hook `TransitionController.requestStartTransition` 并注入 `IRemoteTransition`。`AppTransitionPolicy` 提供四种可选预设：**Default**（默认；旧的 `seamless_morph` 也映射到 Default）、**Windows Phone**、**iPhone**、**Classic**（保留旋转角设置，仍走原有 leash matrix 路径）。
+- `AppTransitionHook` 仍 Hook `TransitionController.requestStartTransition` 并注入 `IRemoteTransition`。当前设置只开放 **Default** 外层壳过渡：`AppTransitionPolicy.resolveStyle` 将任何历史 `classic` / `windows_phone` / `iphone` / `seamless_morph` 配置统一解析为 `DEFAULT`，Classic 旋转角设置项同步从设置模型移除（旧计算函数暂留作内部测试参考，不再由配置触发）。
 - **Default 使用外层图标壳分层引擎**：纯几何/交叉淡化时间线在 `AppShellMorph.kt`（纯 Kotlin、JVM 单测覆盖），SurfaceControl 层级与放置/复原在 `AppShellTransitionEngine.kt`，图标无预裁剪分层由 `TransitionPreviewSurface.fromShellAppIcon` 生成。
   - **外层壳**：`shellContainer` 挂在 app leash 原父容器（经 `WindowContainer.fromBinder(...)` 反射取得，失败回退旧路径）下，自身矩阵恒为单位矩阵（不缩放），只改 `setPosition`、隐藏四参 `setCrop`（`nativeSetCrop` 本地裁剪，可传播给子层）和 `setCornerRadius`。圆角半径从 `icon宽/2`（圆形）过渡到 `WindowInsets.getRoundedCorner` 读取的真实屏幕圆角（读不到时回退 `10%` 屏宽）。
   - **固定图层栈（下到上）**：`iconBg`（填满外框，作为不透明铺底）→ `snapshot`（来自 `TaskSnapshotCacheStore`）→ 真实 App 窗口 `leash`（reparent 进壳内）→ `iconFg`（logo 层，不预裁圆形 Path，由外壳统一裁剪）。

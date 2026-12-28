@@ -30,19 +30,26 @@
                     <div id="shellFg"></div>
                 </div>
             </div>
-            <div id="arrowLayer">
-                <div id="arrowHintText">松手进入网格最近任务</div>
-                <div id="arrowChip">
-                    <svg viewBox="0 0 24 24"><path fill="#5cc8ff" d="M12 3l7 8h-4.2v10H9.2V11H5z"/></svg>
-                </div>
-            </div>
+            <svg id="gestureInk" viewBox="0 0 390 858" aria-hidden="true">
+                <g id="inkBottom" class="ink-group">
+                    <path class="ink-glow" id="inkBottomGlow" pathLength="1"/>
+                    <path class="ink-stroke" id="inkBottomStem" pathLength="1"/>
+                    <path class="ink-stroke" id="inkBottomHead"/>
+                    <path class="ink-stroke ink-chev" id="inkBottomChev1" pathLength="1"/>
+                    <path class="ink-stroke ink-chev chev-delay" id="inkBottomChev2" pathLength="1"/>
+                </g>
+                <g id="inkSide" class="ink-group">
+                    <path class="ink-glow" id="inkSideGlow" pathLength="1"/>
+                    <path class="ink-stroke" id="inkSideStem" pathLength="1"/>
+                    <path class="ink-stroke" id="inkSideHead"/>
+                    <path class="ink-stroke" id="inkSideExtra"/>
+                    <g id="inkSideSparks">
+                        ${Array.from({ length: 8 }, () => `<path class="ink-stroke spark-line"/>`).join("")}
+                    </g>
+                </g>
+            </svg>
             <div class="edge-zone left" id="edgeZoneLeft"></div>
             <div class="edge-zone right" id="edgeZoneRight"></div>
-            <div id="edgeHud">
-                <div class="edge-hud-top"><span class="edge-hud-pct">0%</span><span class="edge-hud-tag">长滑进度</span></div>
-                <div class="edge-track"><div class="edge-fill"></div><div class="edge-threshold-tick"></div></div>
-                <div class="edge-hud-action">未达到阈值</div>
-            </div>
             <div class="status-bar"><span>14:30</span><span>5G ▰ 100%</span></div>
             <div class="punch-hole"></div>
             <div class="gesture-bar-zone" id="gestureBarZone"></div>
@@ -62,9 +69,18 @@
             shellSnap: root.querySelector(".shell-snap"),
             shellLive: root.querySelector(".shell-live"),
             shellFg: document.getElementById("shellFg"),
-            arrowChip: document.getElementById("arrowChip"),
-            arrowHint: document.getElementById("arrowHintText"),
-            edgeHud: document.getElementById("edgeHud"),
+            inkBottom: document.getElementById("inkBottom"),
+            inkBottomGlow: document.getElementById("inkBottomGlow"),
+            inkBottomStem: document.getElementById("inkBottomStem"),
+            inkBottomHead: document.getElementById("inkBottomHead"),
+            inkBottomChev1: document.getElementById("inkBottomChev1"),
+            inkBottomChev2: document.getElementById("inkBottomChev2"),
+            inkSide: document.getElementById("inkSide"),
+            inkSideGlow: document.getElementById("inkSideGlow"),
+            inkSideStem: document.getElementById("inkSideStem"),
+            inkSideHead: document.getElementById("inkSideHead"),
+            inkSideExtra: document.getElementById("inkSideExtra"),
+            sideSparks: Array.from(document.querySelectorAll("#inkSideSparks .spark-line")),
             toast: document.getElementById("phoneToast"),
         };
 

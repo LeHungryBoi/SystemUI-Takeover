@@ -17,17 +17,17 @@
 | SharedPreferences Key | 默认值 | 可选/范围 | backend | 含义 |
 |---|---|---|---|---|
 | `app_transition_scale_rotate_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | App 开关过渡接管总开关 |
-| `app_transition_style` | `"default"` | `"default"` / `"iphone"` / `"windows_phone"` / `"classic"` | `implemented` | Default 走外层图标壳分层引擎（`AppShellMorph`），其余为保留预设 |
+| `app_transition_style` | `"default"` | 当前仅开放 `"default"` | `implemented` | 仅走 Default 外层图标壳分层引擎；旧 `iphone` / `windows_phone` / `classic` / `seamless_morph` 配置值由后端统一解析为 Default |
 | `app_transition_duration_ms` | `"380"` | `120`–`1200`（步进 20） | `implemented` | 过渡总时长（ms） |
-| `app_transition_rotation_degrees` | `"45"` | `0`–`720`（仅 `classic` 显示） | `implemented` | Classic 旧旋转角度 |
+| `app_transition_rotation_degrees` | `"45"` | 旧遗留键（界面不再展示） | `implemented` | Classic 已下线，当前 Default 路径忽略该键 |
 | `gestures_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 边缘手势拦截总开关 |
 | `haptic_feedback_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 手势触觉反馈 |
 | `debug_matrix_enabled` | `"false"` | `"true"` / `"false"` | `implemented` | 调试触控区显示 |
 | `long_swipe_back_enabled` | `"true"` | `"true"` / `"false"` | `contract` | 左右屏幕边缘横拉长滑动作开关 |
 | `long_swipe_back_threshold_percent` | `"80"` | `20`–`100`（步进 5） | `contract` | 长滑横向位移占屏宽百分比阈值；默认 **80%**，未达阈值走系统普通 Back |
 | `long_swipe_back_action` | `"kill"` | `"kill"` / `"background"` | `contract` | 达到长滑阈值后的动作：`kill` 结束前台应用并移除任务（默认），`background` 退到后台 |
-| `recents_arrow_feedback_enabled` | `"true"` | `"true"` / `"false"` | `contract` | 底部上滑先出小箭头反馈（拖动阶段 App 窗口保持不动） |
-| `recents_arrow_trigger_height_percent` | `"20"` | `10`–`45`（步进 1） | `contract` | 上滑箭头触发距离占屏高百分比 |
+| `recents_arrow_feedback_enabled` | `"true"` | `"true"` / `"false"` | `contract` | 底部两段上滑的矢量箭头绘制与叠层变形反馈（Demo 已接入；Android 手势 Hook 待接入） |
+| `recents_arrow_trigger_height_percent` | `"20"` | `10`–`45`（步进 1） | `contract` | 第二段（最近任务）触发距离占屏高百分比；低于该距离的第一段上滑松手回桌面 |
 | `recents_grid_columns` | `"2"` | `"2"` / `"3"` | `contract` | 网格最近任务列数（默认 2 列） |
 | `recents_shape_morph_to_card` | `"true"` | `"true"` / `"false"` | `contract` | 松手后窗口外轮廓连续缩进网格卡片（而非整窗淡出） |
 | `recents_show_app_labels` | `"true"` | `"true"` / `"false"` | `contract` | 卡片顶部显示图标和应用名称 |
@@ -45,8 +45,7 @@
 
 1. **App 打开（Default）**：外层壳半径 `iconW/2` → 系统屏幕圆角；logo 与壳同步放大并淡出；缓存 snapshot 在外框内揭示 → 真实 App leash 在外框内交叉淡化接管；内层保持全屏宽高比等比放大，前中期被更快扩张的外框边界裁切。
 2. **App 关闭（Default）**：几何路径为打开的空间反序；关闭不挂旧快照层，直接由 live app 交叉淡化进图标底色，logo 在壳中心淡入。有真实图标 bounds 时精确收拢叠到图标上；无真实 bounds 时以 `fallbackIconAnchor` 落点并在 `t ∈ [0.78, 1.0]` 溶解占位图标。
-3. **上滑 → 网格最近任务（契约）**：手指在底部手势区向上拖动时，**不整体搬动 App 窗口**；从底部升起小箭头指示器随拖动上移。松手若超过 `recents_arrow_trigger_height_percent`：
-   - 箭头指示器飞向目标卡片左上角图标位置并缩小到图标尺寸；
-   - 当前窗口作为一个连续外轮廓形状，等比缩进网格中该应用卡片预览矩形（外框略领先内层收敛，不是简单整窗 crossfade）；
-   - 完成后交接给网格卡片本身。
-4. **边缘长滑（契约）**：左右屏幕边缘内滑距离达到屏宽 `long_swipe_back_threshold_percent`（默认 80%）触发 `long_swipe_back_action`（默认 `kill`：结束后台进程并从最近任务列表移除）；小于阈值时不做杀 App，仅执行普通 Back。
+3. **底部两段上滑（Demo 已实现，Android 后端契约）**：手指在底部手势区向上拖动时**不整体搬动 App 窗口**，纯矢量 SVG 箭头从手势条实时描绘生长（无方框卡片或文字胶囊 HUD）：
+   - **第一段（短上滑）**：出现青色展开的箭头/屋顶形翼，松手回桌面（收墨后走 Default 关回图标过渡）。
+   - **第二段（超过 `recents_arrow_trigger_height_percent`，默认 20% 屏高）**：箭翼收紧并向上叠出两层绿色后翼，确认进入最近任务；松手时整组箭头收束飞向目标卡片图标，当前窗口作为连续外轮廓缩进网格卡片。
+4. **边缘长滑与纯矢量反馈**：左右边缘横拉由贴边矢量墨迹表示，不再弹出顶部进度卡。未达阈值显示指回屏幕边缘的回勾箭头（松手普通 Back）；达到 `long_swipe_back_threshold_percent`（默认 80%）时，`kill` 动作将回勾裂变为红色 **X 与放射火花**（火花随继续内拉绽放），`background` 动作变为蓝色双层收纳箭头。Android Hook 侧长滑/箭头动作仍为 `contract` 待接入。

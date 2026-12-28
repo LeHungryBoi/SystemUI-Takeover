@@ -9,7 +9,8 @@
 
         function localPoint(e) {
             const r = root.getBoundingClientRect();
-            return { x: e.clientX - r.left, y: e.clientY - r.top };
+            const scale = r.width / W || 1;
+            return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
         }
 
         root.addEventListener("pointerdown", (e) => {
@@ -72,7 +73,8 @@
 
             if (g.kind === "edge") {
                 if (g.active) {
-                    const inward = Math.max(0, g.side === "left" ? (e.clientX - root.getBoundingClientRect().left - g.sx) : (g.sx - (e.clientX - root.getBoundingClientRect().left)));
+                    const pt = localPoint(e);
+                    const inward = Math.max(0, g.side === "left" ? pt.x - g.sx : g.sx - pt.x);
                     const pct = (inward / W) * 100;
                     const threshold = Number(store.get("long_swipe_back_threshold_percent")) || 80;
                     animator.hideEdgeHud();

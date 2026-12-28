@@ -54,5 +54,19 @@
         else if (e.key === "4") animator.simulateLongSwipe("pass");
     });
 
+    // 根据当前视口剩余空间等比缩放手机，保证宽屏下一屏完整放下
+    const bezel = document.getElementById("phoneBezel");
+    const fitBox = document.getElementById("phoneFit");
+    function fitPhone() {
+        const stageW = fitBox.parentElement.clientWidth - 16;
+        const stageH = fitBox.parentElement.clientHeight - 12;
+        const scale = Math.max(0.28, Math.min(1, stageW / 410, stageH / 878));
+        fitBox.style.width = (410 * scale).toFixed(1) + "px";
+        fitBox.style.height = (878 * scale).toFixed(1) + "px";
+        bezel.style.transform = "scale(" + scale.toFixed(4) + ")";
+    }
+    fitPhone();
+    window.addEventListener("resize", fitPhone);
+
     scene.toast("点击桌面图标体验新版开关过渡");
 })();

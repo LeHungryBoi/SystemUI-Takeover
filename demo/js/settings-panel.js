@@ -172,7 +172,7 @@
             <div class="settings-shell">
                 <div class="settings-header">
                     <h2>Takeover</h2>
-                    <p>系统界面接管设置 · 全新自有界面（非 EdgeX UI）· 所有改动实时驱动左侧手机预览</p>
+                    <p>系统界面接管设置 · 全新自有界面（非 EdgeX UI）· 所有改动实时驱动中间手机预览</p>
                 </div>
                 <div class="seg-tabs">
                     ${TD.sections.map((s) => `<button class="seg-tab ${s.id === activeSection ? "active" : ""}" data-section="${s.id}">${esc(s.title)}</button>`).join("")}

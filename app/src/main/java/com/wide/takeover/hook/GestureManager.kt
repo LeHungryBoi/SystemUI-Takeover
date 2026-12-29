@@ -91,6 +91,13 @@ object GestureManager {
         },
         log = ::log,
     )
+    private val launcherSwitchPillController by lazy {
+        LauncherSwitchPillController(
+            resolveConfig = { key, def -> configRepository.get(key, def) },
+            reloadConfig = { configRepository.reloadAsync() },
+            log = ::log,
+        )
+    }
     private val inkGestureController by lazy {
         InkGestureController(
             mainHandler = ::mainHandler,
@@ -410,6 +417,7 @@ object GestureManager {
                 FlashlightManager.initialize(context, mainHandler())
                 configRepository.reloadAsync(::refreshDebugOverlay)
                 TakeoverHomeBridgeClient.bind(context, ::log)
+                launcherSwitchPillController.start(context)
             }
             actionDispatcher.bindShellService(context)
         }
@@ -515,6 +523,7 @@ object GestureManager {
                             configRepository.invalidate()
                             configRepository.reloadAsync(::refreshDebugOverlay)
                         }
+                        launcherSwitchPillController.onConfigChanged()
                         PremiumPluginLoader.retryChallengeIfNeeded(ctx)
                     }
                     HookConfigSnapshot.ACTION_EXECUTE_ACTION -> {
@@ -673,6 +682,8 @@ object GestureManager {
      */
     fun handleMotionEvent(event: MotionEvent, context: Context): Boolean {
         ensureSystemServerInitialized(context, initializeKeys = false)
+        launcherSwitchPillController.start(context)
+        if (launcherSwitchPillController.shouldPassThroughTouch(event)) return false
 
         if (!configRepository.isGesturesEnabled()) return false
         if (GameModeManager.isActive) return false

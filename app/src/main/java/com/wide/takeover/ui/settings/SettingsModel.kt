@@ -78,6 +78,15 @@ object SettingsSchema {
             defaultValue = "true",
         ),
         SettingSpec(
+            key = AppConfig.LAUNCHER_SWITCH_PILL_ENABLED,
+            section = SettingSection.GESTURES,
+            title = "桌面切换悬浮球",
+            desc = "点按在 TakeOver 与原桌面间切换；拖到屏幕边缘停靠，向外拉出为悬浮圆球",
+            type = SettingType.SWITCH,
+            defaultValue = "true",
+            backendImplemented = true,
+        ),
+        SettingSpec(
             key = "long_swipe_back_enabled",
             section = SettingSection.GESTURES,
             title = "启用边缘长滑动作",

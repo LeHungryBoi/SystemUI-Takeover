@@ -39,7 +39,6 @@ object GestureManager {
     private var screenStateReceiverRegistered = false
     private var systemConfigReceiverRegistered = false
     private var keyManagerInitialized = false
-    @Volatile private var gesturesDisabledLogged = false
     private var fluidEffectPremiumInactiveLogged = false
     private val fluidEffectActionLock = Any()
     private var fluidEffectSequence = 0L
@@ -81,7 +80,7 @@ object GestureManager {
     }
     private val debugOverlayController = DebugOverlayController(
         config = object : DebugOverlayController.ConfigAccess {
-            override fun isGesturesEnabled(): Boolean = configRepository.isGesturesEnabled()
+            override fun isGesturesEnabled(): Boolean = gestureModePillController.isTakeoverModeEnabled()
             override fun isZoneEnabled(zone: String): Boolean = configRepository.isZoneEnabled(zone)
             override fun isDebugEnabled(): Boolean = configRepository.get(AppConfig.DEBUG_MATRIX) == "true"
             override fun getZoneThicknessDp(zone: String): Int {
@@ -721,14 +720,6 @@ object GestureManager {
         gestureModePillController.start(context)
         if (gestureModePillController.shouldPassThroughTouch(event)) return false
 
-        if (!configRepository.isGesturesEnabled()) {
-            if (!gesturesDisabledLogged) {
-                gesturesDisabledLogged = true
-                log("Gesture interception disabled by gestures_enabled=${configRepository.get(AppConfig.GESTURES_ENABLED, "<unset>")}")
-            }
-            return false
-        }
-        gesturesDisabledLogged = false
         if (GameModeManager.isActive) return false
 
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {

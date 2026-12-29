@@ -23,9 +23,6 @@ object TakeoverBootstrap {
             val entries = mutableListOf(
                 AppConfig.HAS_BOOTSTRAPPED_TAKEOVER to true.toString(),
             )
-            if (!prefs.contains(AppConfig.GESTURES_ENABLED)) {
-                entries += AppConfig.GESTURES_ENABLED to true.toString()
-            }
             if (!prefs.contains(bottomEnabledKey)) {
                 entries += bottomEnabledKey to true.toString()
             }

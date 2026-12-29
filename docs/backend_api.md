@@ -6,7 +6,7 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 
 | Key / Helper | Default / Values | Role |
 |---|---|---|
-| `gestures_enabled` | `"true"` (seeded once by `TakeoverBootstrap`) | Global edge gesture interception switch |
+| `gestures_enabled` | legacy, ignored | Former global edge gesture switch; interception is now gated only by `takeover_gesture_mode_enabled` (pill toggle) |
 | `has_bootstrapped_takeover` | `"true"` after first bootstrap | Prevents `TakeoverBootstrap` from overwriting user edits |
 | `zone_enabled_bottom` | `"true"` (seeded once by `TakeoverBootstrap`) | Enables the full-edge `bottom` touch zone |
 | `bottom_swipe_up` | `"dummy_takeover"` (seeded once) | Action code triggered by swiping up on `bottom` zone |

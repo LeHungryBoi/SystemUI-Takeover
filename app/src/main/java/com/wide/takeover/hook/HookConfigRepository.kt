@@ -72,9 +72,6 @@ internal class HookConfigRepository(
         }
     }
 
-    fun isGesturesEnabled(): Boolean =
-        get(AppConfig.GESTURES_ENABLED, "true") != "false"
-
     fun isZoneEnabled(zone: String): Boolean {
         val enabledValue = get(AppConfig.zoneEnabled(zone))
         if (enabledValue.isNotEmpty()) return enabledValue == "true"

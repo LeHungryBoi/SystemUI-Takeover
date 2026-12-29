@@ -70,23 +70,6 @@ object SettingsSchema {
             min = 120, max = 8000, step = 20, unit = " ms",
         ),
         SettingSpec(
-            key = AppConfig.GESTURES_ENABLED,
-            section = SettingSection.GESTURES,
-            title = "启用边缘手势拦截",
-            desc = "后端边缘触控区拦截总开关（gestures_enabled）",
-            type = SettingType.SWITCH,
-            defaultValue = "true",
-        ),
-        SettingSpec(
-            key = AppConfig.TAKEOVER_GESTURE_MODE_ENABLED,
-            section = SettingSection.GESTURES,
-            title = "TakeOver 手势接管",
-            desc = "开启后接管底部两段上滑与左右边缘手势，并显示手势热区与二段阈值提示；关闭后交还原生手势",
-            type = SettingType.SWITCH,
-            defaultValue = "true",
-            backendImplemented = true,
-        ),
-        SettingSpec(
             key = AppConfig.GESTURE_MODE_PILL_ENABLED,
             section = SettingSection.GESTURES,
             title = "手势接管悬浮球",

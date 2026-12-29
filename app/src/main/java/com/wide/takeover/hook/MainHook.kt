@@ -262,10 +262,6 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
      * Legacy:      InputManagerService.nativeSetInputFilterEnabled(long, boolean)
      */
     private fun enableInputFilter(inputManagerService: Class<*>, classLoader: ClassLoader) {
-        // Store mNative reference to enable filter after InputManagerService is instantiated
-        var mNativeInstance: Any? = null
-        var inputManagerServiceInstance: Any? = null
-
         // Hook setInputFilter: when a real filter is set (e.g. accessibility service),
         // our fake filter is not needed. When the real filter is removed (set to null),
         // re-register our fake filter so filterInputEvent keeps firing.
@@ -286,13 +282,12 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
         }
 
         // Android 16+: NativeInputManagerService$NativeImpl
+        // Force InputFilter always enabled — prevents accessibility/system from disabling it.
         try {
             val nativeImplClass = XposedHelpers.findClass(
                 "com.android.server.input.NativeInputManagerService\$NativeImpl",
                 classLoader
             )
-
-            // Force InputFilter always enabled — prevents accessibility/system from disabling it
             XposedHelpers.findAndHookMethod(nativeImplClass, "setInputFilterEnabled",
                 Boolean::class.javaPrimitiveType,
                 object : XC_MethodHook() {
@@ -300,24 +295,20 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                         param.args[0] = true
                     }
                 })
+            XposedBridge.log("$TAG: Hooked NativeImpl.setInputFilterEnabled")
+        } catch (t: Throwable) {
+            XposedBridge.log("$TAG: NativeImpl.setInputFilterEnabled hook unavailable: ${t.message}")
+        }
 
-            // Hook InputManagerService constructor to get mNative field reference
-            XposedHelpers.findAndHookConstructor(
-                inputManagerService,
-                android.content.Context::class.java,
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        inputManagerServiceInstance = param.thisObject
-                        mNativeInstance = XposedHelpers.getObjectField(param.thisObject, "mNative")
-                    }
-                })
-
-            // Hook start() to enable InputFilter after native layer is ready
+        // Hook start() and read mNative / mInputFilter directly from the IMS instance so the
+        // InputFilter path does not depend on a separate constructor hook.
+        try {
             XposedHelpers.findAndHookMethod(inputManagerService, "start",
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
+                        val ims = param.thisObject
                         try {
-                            val context = XposedHelpers.getObjectField(param.thisObject, "mContext")
+                            val context = XposedHelpers.getObjectField(ims, "mContext")
                                 as android.content.Context
                             GestureManager.initSystemServer(context)
                             PremiumPluginLoader.verifyDeviceBinding(context)
@@ -327,15 +318,16 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                             XposedBridge.log("$TAG: Failed to initialize GestureManager in start(): ${t.message}")
                         }
 
-                        try {
-                            val native = mNativeInstance
-                            if (native != null) {
+                        val native = runCatching { XposedHelpers.getObjectField(ims, "mNative") }.getOrNull()
+                        if (native != null) {
+                            try {
                                 XposedHelpers.callMethod(native, "setInputFilterEnabled", true)
-                            } else {
-                                XposedBridge.log("$TAG: mNative is null at start(), cannot enable InputFilter")
+                                XposedBridge.log("$TAG: InputFilter enabled via ${native.javaClass.name}")
+                            } catch (t: Throwable) {
+                                XposedBridge.log("$TAG: Failed to enable InputFilter in start(): ${t.message}")
                             }
-                        } catch (t: Throwable) {
-                            XposedBridge.log("$TAG: Failed to enable InputFilter in start(): ${t.message}")
+                        } else {
+                            XposedBridge.log("$TAG: mNative is null at start(), cannot enable InputFilter")
                         }
 
                         // Register a fake IInputFilter only if no filter is already active.
@@ -343,20 +335,21 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                         // IInputFilter which already activates the filterInputEvent path.
                         // On AVD (no accessibility services), no filter is ever registered,
                         // so filterInputEvent is never called without this.
-                        val ims = inputManagerServiceInstance
-                        if (ims != null) {
-                            val existingFilter = try {
-                                XposedHelpers.getObjectField(ims, "mInputFilter")
-                            } catch (_: Throwable) { null }
-                            if (existingFilter == null) {
-                                registerFakeInputFilter(ims, classLoader)
-                            }
+                        val existingFilter = runCatching {
+                            XposedHelpers.getObjectField(ims, "mInputFilter")
+                        }.getOrNull()
+                        if (existingFilter == null) {
+                            val ok = registerFakeInputFilter(ims, classLoader)
+                            XposedBridge.log("$TAG: Fake input filter registered=$ok")
+                        } else {
+                            XposedBridge.log("$TAG: Existing input filter active: ${existingFilter.javaClass.name}")
                         }
                     }
                 })
 
             return
         } catch (t: Throwable) {
+            XposedBridge.log("$TAG: Android 16+ InputFilter hook failed: ${t.message}")
         }
 
         // Legacy: nativeSetInputFilterEnabled(long ptr, boolean enable)
@@ -412,7 +405,7 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
      * to avoid blocking dispatch. Our InputManagerService.filterInputEvent hook
      * observes each event for gesture detection before this forwarding happens.
      */
-    private fun registerFakeInputFilter(imsInstance: Any, classLoader: ClassLoader) {
+    private fun registerFakeInputFilter(imsInstance: Any, classLoader: ClassLoader): Boolean {
         try {
             val iInputFilterClass = XposedHelpers.findClass("android.view.IInputFilter", classLoader)
             val iInputFilterHostClass = XposedHelpers.findClass("android.view.IInputFilterHost", classLoader)
@@ -452,9 +445,10 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
             )
 
             XposedHelpers.callMethod(imsInstance, "setInputFilter", filterProxy)
+            return true
         } catch (e: Exception) {
             XposedBridge.log("$TAG: registerFakeInputFilter failed: ${e.message}")
-            e.printStackTrace()
+            return false
         }
     }
 

@@ -10,10 +10,12 @@ class ConfigSnapshotReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED -> {
+                TakeoverBootstrap.ensureBootstrapped(context)
                 context.broadcastFullConfigSnapshot()
                 UpdateCheckJobService.syncSchedule(context)
             }
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                TakeoverBootstrap.ensureBootstrapped(context)
                 context.broadcastFullConfigSnapshot()
                 UpdateCheckJobService.syncSchedule(context)
                 UpdateNotificationManager.cancelStaleAppNotification(context)

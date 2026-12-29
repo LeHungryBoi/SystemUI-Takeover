@@ -278,7 +278,20 @@ class TakeoverHomeViewModel : ViewModel() {
         } else {
             null
         }
-        val resolved = layout ?: defaultSeededLayout(current.allApps, current.homePageIndex)
+        val seedFlagKey = "launcher_default_seeded_v2"
+        val storedIsEmpty = layout?.let { l ->
+            l.pages.all { p -> p.none { it.app != null || it.folder != null } } &&
+                l.dockItems.none { it.app != null || it.folder != null }
+        } ?: false
+        val shouldSeed = layout == null ||
+            (storedIsEmpty && context.getConfigString(seedFlagKey, "false") != "true")
+        val resolved = if (shouldSeed && current.allApps.isNotEmpty()) {
+            defaultSeededLayout(current.allApps, current.homePageIndex).also {
+                context.putConfig(seedFlagKey, "true")
+            }
+        } else {
+            layout ?: defaultSeededLayout(current.allApps, current.homePageIndex)
+        }
         _uiState.update {
             it.copy(
                 dockItems = resolved.dockItems,
@@ -297,7 +310,7 @@ class TakeoverHomeViewModel : ViewModel() {
         val storedHomePage = storedJson?.optInt("homePageIndex", resolved.homePageIndex)
             ?: resolved.homePageIndex
         val storedColumns = storedJson?.optInt("columns", resolved.columns) ?: resolved.columns
-        val storedLayoutNeedsNormalization = storedJson == null ||
+        val storedLayoutNeedsNormalization = storedJson == null || shouldSeed ||
             resolved.pageCount != storedPageCount ||
             resolved.homePageIndex != storedHomePage ||
             resolved.columns != storedColumns

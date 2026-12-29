@@ -91,6 +91,16 @@ object GestureManager {
         },
         log = ::log,
     )
+    private val inkGestureController by lazy {
+        InkGestureController(
+            mainHandler = ::mainHandler,
+            resolveConfig = { key, def -> configRepository.get(key, def) },
+            dispatchAction = { actionCode, ctx ->
+                mainHandler().post { actionDispatcher.executeKeyAction(actionCode, ctx) }
+            },
+            log = ::log,
+        )
+    }
     private val gestureDetector by lazy {
         EdgeGestureDetector(
             handoff = nativeTouchHandoff,
@@ -432,6 +442,7 @@ object GestureManager {
                     Intent.ACTION_SCREEN_OFF -> {
                         cancelFluidEffectGate()
                         gestureDetector.reset()
+                        inkGestureController.reset()
                         KeyManager.reset()
                         mainHandler().post {
                             PieManager.dismiss()
@@ -679,6 +690,7 @@ object GestureManager {
             }
         }
 
+        if (inkGestureController.handle(event, context)) return true
         return gestureDetector.handle(event, context)
     }
 

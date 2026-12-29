@@ -37,18 +37,24 @@ Takeover (`com.wide.takeover`) is an LSPosed/Xposed gesture launcher built on Ed
 
 See [docs/LAUNCHER_LAYOUT_DESIGN.md](docs/LAUNCHER_LAYOUT_DESIGN.md) for the concise launcher layout, backup, overreach, and fit-page motion contract.
 
-The target launcher edit-mode, folder-grid, page-management, and drawer interaction contract is specified in [docs/LAUNCHER_LAYOUT_DESIGN.md](docs/LAUNCHER_LAYOUT_DESIGN.md). App-window and Recents route animations are implemented as described in [docs/TRANSITION_AND_GESTURE_FEEDBACK_DESIGN.md](docs/TRANSITION_AND_GESTURE_FEEDBACK_DESIGN.md); gesture ink feedback and edge/two-stage long-swipe remain target contracts.
+The target launcher edit-mode, folder-grid, page-management, and drawer interaction contract is specified in [docs/LAUNCHER_LAYOUT_DESIGN.md](docs/LAUNCHER_LAYOUT_DESIGN.md). App-window and Recents route animations are implemented as described in [docs/TRANSITION_AND_GESTURE_FEEDBACK_DESIGN.md](docs/TRANSITION_AND_GESTURE_FEEDBACK_DESIGN.md); gesture ink feedback and edge/two-stage long-swipe are implemented and verified on API 36 emulator.
 
 - The Home activity owns one stable full-screen scene. Its app-owned wallpaper surface is the fixed bottom layer; the Android system wallpaper is not requested. Workspace controls and icons are a separate foreground content layer and are the only launcher elements scaled/dimmed during the transition to Recents.
 - The workspace has three pages by default, all empty unless a package is explicitly pinned. Installed apps remain in the app drawer; long-pressing and dragging an app upward pins it to the current workspace page. No default app dock is auto-populated.
 - The Launcher's pager owns edge gestures. At the first or last page, only the pager's unconsumed horizontal delta becomes an edge-pull fraction. Reversing direction consumes that pull back to zero before the pager can scroll the other way. No wallpaper-service touch callbacks, pointer-ID arbitration, velocity threshold, or content slicing are involved.
 - Visible launcher icon bounds are refreshed per page/drawer state and cleared when those anchors are no longer visible, so a stale off-screen icon cannot be selected as a transition target.
 
+## 手势墨迹与底部二段 / 边缘长滑
+
+- `gesture/InkGestureLogic.kt`：纯 Kotlin 状态机与矢量折线几何（零 Android 依赖，JVM 单测覆盖）。底部第一段位移 < `recents_arrow_trigger_height_percent`（默认 20% 屏高，范围 10–45）松手回 Home（`isForegroundRecents` 时也回 Home）；达到阈值进入第二段（绿色叠翼箭头），松手派发 `custom_recents`。侧边阈值 `long_swipe_back_threshold_percent`（默认 80% 屏宽，范围 20–100）：未达阈值松手派发 `back`；达到后按 `long_swipe_back_action` 执行 `kill`（`ATM.removeTask` + `forceStopPackage`）或 `background`（`moveTaskToBack`）。
+- `hook/InkGestureController.kt`：在 `GestureManager.handleMotionEvent` 中先于 `gestureDetector` 拦截（仍受 `isGesturesEnabled`、游戏模式、锁屏开关约束），仅在 `bottom_swipe_up` 为 `home`/`custom_recents`/`dummy_takeover`/`back`/`none` 时接管底部；侧边若显式绑定非 `back`/`none` 动作则让位给原逻辑。侧边轻点/未过 slop/竖向滚动通过 `NativeTouchHandoff` 转发给底层应用。
+- `hook/InkOverlayController.kt`：在 system_server 主线程用 `WindowManager.LayoutParams.TYPE_SYSTEM_ERROR`（`FLAG_NOT_TOUCHABLE`、不拟合系统栏 inset）挂全屏纯矢量 View，绘制青色箭杆/箭头、二段绿色双 chevron、侧边内指 Back 箭头（左 `>` 右 `<`）、kill 红色 X 火花与 background 双 chevron。HOME 收墨 175ms 后执行；RECENTS 先放大 140ms，再随 `custom_recents` 过渡把箭头飞向目标卡图标并缩至 0.32 淡出。（注：`type=2027` 会被 SurfaceFlinger 在非放大状态下从合成中剔除，不可用作墨迹窗。）
+
 ## 设置界面（`ui/settings`）与 Web 原型（`/demo/`）
 
 - `MainActivity` 不再加载 EdgeX 设置主页（旧 `EdgeXApp.kt`、`HomeScreen.kt` 及仅被其引用的 `FreezerScreen` / `EdgeLightingScreen` / `FluidEffectScreen` 已删除），改为渲染自有 Material 3 深色设置界面 `TakeoverSettingsApp`（`app/src/main/java/com/wide/takeover/ui/settings/`）。
   - `SettingsModel.kt` 是 Android 端 schema（key、默认值、分组、范围、可见条件、`backendImplemented`），所有写入走 `putConfig` → `SharedPreferences("config")` 的 String 存储并自动同步 `hook_config.properties`。
-  - `TakeoverTheme.kt` / `SettingsWidgets.kt` / `TakeoverSettingsApp.kt` 分离主题令牌、开关/滑块/分段控件卡片与五个标签页（概览 / 应用过渡 / 手势与长滑 / 最近任务 / 模块）。`backendImplemented = false` 的长滑、箭头手势等契约项会明确显示「契约预览·待接入后端」徽标，不伪装成已生效的后端功能。
+  - `TakeoverTheme.kt` / `SettingsWidgets.kt` / `TakeoverSettingsApp.kt` 分离主题令牌、开关/滑块/分段控件卡片与五个标签页（概览 / 应用过渡 / 手势与长滑 / 最近任务 / 模块）。仍为 `backendImplemented = false` 的契约项会明确显示「契约预览·待接入后端」徽标，不伪装成已生效的后端功能（二段上滑、箭头墨迹、边缘长滑 5 项已置为 `true`）。
   - 原有 XML 触控区配置页（`GesturesActivity`）、冻结箱、按键映射、布局备份、网格最近任务仍可从「概览」页链接进入；网格最近任务界面本身外观保持原样（仅其宿主仍内部引用 `EdgeXTheme` 以维持编译和现有配色）。
 - `/demo/` 是无构建依赖的纯 HTML/CSS/JS 交互原型（普通 `<script>` 标签 + `window.TakeoverDemo` 命名空间，支持直接双击 `index.html` 离线运行，也可 `node demo/serve.js` 本地起服务）；宽屏采用无顶栏三栏单屏布局（左控制、中自适应缩放手机、右紧凑设置，整页 100dvh 不滚动）：
   - `js/config-schema.js` 为 Web 端唯一配置契约源，`js/morph-math.js` 逐行对应 `AppShellMorph.kt`；设置面板由 schema 自动渲染并导出配置契约 JSON / Android 字符串键值。`app_transition_duration_ms` 范围 120–8000 ms（默认 380 ms），Android `SettingsModel` 与 `AppTransitionPolicy` clamp（`120L..8000L`）同步放开。

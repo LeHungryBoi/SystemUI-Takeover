@@ -84,7 +84,7 @@ object SettingsSchema {
             desc = "从左右屏幕边缘向内横滑，超过阈值执行所选动作，未达阈值执行普通返回",
             type = SettingType.SWITCH,
             defaultValue = "true",
-            backendImplemented = false,
+            backendImplemented = true,
         ),
         SettingSpec(
             key = "long_swipe_back_threshold_percent",
@@ -94,7 +94,7 @@ object SettingsSchema {
             type = SettingType.SLIDER,
             defaultValue = "80",
             min = 20, max = 100, step = 5, unit = "%",
-            backendImplemented = false,
+            backendImplemented = true,
             visibleWhen = { it["long_swipe_back_enabled"] != "false" },
         ),
         SettingSpec(
@@ -104,7 +104,7 @@ object SettingsSchema {
             desc = "默认关闭应用（结束后台进程并移除任务）；也可选择退到后台",
             type = SettingType.CHOICE,
             defaultValue = "kill",
-            backendImplemented = false,
+            backendImplemented = true,
             options = listOf(
                 SettingOption("kill", "关闭应用 (默认)"),
                 SettingOption("background", "退到后台"),
@@ -115,10 +115,10 @@ object SettingsSchema {
             key = "recents_arrow_feedback_enabled",
             section = SettingSection.GESTURES,
             title = "底部两段上滑与墨迹箭头",
-            desc = "短上滑松手回桌面；继续上滑进入第二段触发最近任务（当前为契约预览）",
+            desc = "短上滑松手回桌面；继续上滑进入第二段触发最近任务",
             type = SettingType.SWITCH,
             defaultValue = "true",
-            backendImplemented = false,
+            backendImplemented = true,
         ),
         SettingSpec(
             key = "recents_arrow_trigger_height_percent",
@@ -128,7 +128,7 @@ object SettingsSchema {
             type = SettingType.SLIDER,
             defaultValue = "20",
             min = 10, max = 45, step = 1, unit = "% 屏高",
-            backendImplemented = false,
+            backendImplemented = true,
             visibleWhen = { it["recents_arrow_feedback_enabled"] != "false" },
         ),
         SettingSpec(

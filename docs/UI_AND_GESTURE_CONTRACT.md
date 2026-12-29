@@ -23,11 +23,11 @@
 | `gestures_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 边缘手势拦截总开关 |
 | `haptic_feedback_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 手势触觉反馈 |
 | `debug_matrix_enabled` | `"false"` | `"true"` / `"false"` | `implemented` | 调试触控区显示 |
-| `long_swipe_back_enabled` | `"true"` | `"true"` / `"false"` | `contract` | 左右屏幕边缘横拉长滑动作开关 |
-| `long_swipe_back_threshold_percent` | `"80"` | `20`–`100`（步进 5） | `contract` | 长滑横向位移占屏宽百分比阈值；默认 **80%**，未达阈值走系统普通 Back |
-| `long_swipe_back_action` | `"kill"` | `"kill"` / `"background"` | `contract` | 达到长滑阈值后的动作：`kill` 结束前台应用并移除任务（默认），`background` 退到后台 |
-| `recents_arrow_feedback_enabled` | `"true"` | `"true"` / `"false"` | `contract` | 底部两段上滑的矢量箭头绘制与叠层变形反馈（Demo 已接入；Android 手势 Hook 待接入） |
-| `recents_arrow_trigger_height_percent` | `"20"` | `10`–`45`（步进 1） | `contract` | 第二段（最近任务）触发距离占屏高百分比；低于该距离的第一段上滑松手回桌面 |
+| `long_swipe_back_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 左右屏幕边缘横拉长滑动作开关（同时控制侧边墨迹与接管；关闭时不拦截侧边，原手势逻辑不变） |
+| `long_swipe_back_threshold_percent` | `"80"` | `20`–`100`（步进 5） | `implemented` | 长滑横向位移占屏宽百分比阈值；默认 **80%**，未达阈值走系统普通 Back（`back` 动作） |
+| `long_swipe_back_action` | `"kill"` | `"kill"` / `"background"` | `implemented` | 达到长滑阈值后的动作：`kill` 移除前台非 Takeover 任务并 `forceStopPackage`（默认），`background` `moveTaskToBack` 退到后台（失败回退 Home） |
+| `recents_arrow_feedback_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 底部两段上滑的矢量箭头绘制与叠层变形反馈（Demo 与 Android 均已接入；关闭时不拦截底部） |
+| `recents_arrow_trigger_height_percent` | `"20"` | `10`–`45`（步进 1） | `implemented` | 第二段（最近任务）触发距离占屏高百分比；低于该距离的第一段上滑松手回桌面（Recents 前台亦回桌面） |
 | `recents_grid_columns` | `"2"` | `"2"` / `"3"` | `contract` | 网格最近任务列数（默认 2 列） |
 | `recents_shape_morph_to_card` | `"true"` | `"true"` / `"false"` | `contract` | 松手后窗口外轮廓连续缩进网格卡片（而非整窗淡出） |
 | `recents_show_app_labels` | `"true"` | `"true"` / `"false"` | `contract` | 卡片顶部显示图标和应用名称 |
@@ -45,12 +45,12 @@
 
 ## 3. 交互编排契约
 
-> 无 Pop-in、精确图标锚点、四方向 Recents 动画、Recents 手势路由与离屏图标关闭策略的完整硬性规则见根目录 [`design.md`](../design.md)。Web Demo 全部实现；Android 运行时已实现 Default 开/关慢内缩壳与四方向 Recents 空间编排、2×3 网格（含 `home`/`custom_recents`/`back` 路由）；底部二段上滑识别器、手势墨迹与边缘长滑仍为 Android 目标契约。
+> 无 Pop-in、精确图标锚点、四方向 Recents 动画、Recents 手势路由与离屏图标关闭策略的完整硬性规则见根目录 [`design.md`](../design.md)。Web Demo 全部实现；Android 运行时已实现 Default 开/关慢内缩壳、四方向 Recents 空间编排、2×3 网格，以及底部二段上滑识别器、纯矢量手势墨迹与边缘长滑（API 36 模拟器真实触摸注入验证）。
 
 1. **App 打开（Default）**：首帧外壳与源图标像素一致并同帧隐藏源图标；外层壳半径 `iconW/2` → 系统屏幕圆角沿轴扩开；交叉淡化顺序不叠画（logo `[0.12,0.30]` 淡出 → snapshot `[0.30,0.48]` 淡入 → live `[0.56,0.88]` 接管；无 snapshot 时 live `[0.30,0.72]` 接管）；内层保持全屏宽高比等比放大，被更快扩张的外框边界裁切。
 2. **App 关闭（Default）**：外层壳几何路径保持原速收缩，Demo 内层 App 图像以更小速率 zoom out（`innerScale` 从 1 降至 `demo_close_inner_scale` 默认 0.85，中心跟随外壳中心，壳内呈放大裁切）并在 `[0.54,0.82]` 再淡入图标底色、logo `[0.82,1.0]` 收拢；末帧与真图标像素对齐并同帧恢复源图标可见，无“先露桌面/错位再跳回”的 Pop-in。无真实屏上 bounds（图标在其它桌面页）时默认当前页 `fallbackIconAnchor` 收拢并末段溶解，不飞向屏外。
-3. **底部两段上滑（Demo 已实现，Android 后端契约）**：手指在底部手势区向上拖动时**不整体搬动 App 窗口**，纯矢量 SVG 箭头从手势条实时描绘生长（无方框卡片或文字胶囊 HUD）：
+3. **底部两段上滑（Demo 与 Android 均已实现）**：手指在底部手势区向上拖动时**不整体搬动 App 窗口**，纯矢量箭头从手势条实时描绘生长（无方框卡片或文字胶囊 HUD）：
    - **第一段（短上滑）**：出现青色展开的箭头/屋顶形翼，松手回桌面（收墨后走 Default 关回图标过渡）。
    - **第二段（超过 `recents_arrow_trigger_height_percent`，默认 20% 屏高）**：箭翼收紧并向上叠出两层绿色后翼，确认进入最近任务；松手时整组箭头收束飞向目标卡片图标，当前窗口作为连续外轮廓缩进网格卡片。
-4. **边缘长滑与纯矢量反馈**：左右边缘横拉由贴边矢量墨迹表示，不再弹出顶部进度卡。未达阈值显示**指向滑动方向**的 Back 箭头（左边缘拖入箭头朝右 `>`，右边缘拖入箭头朝左 `<`，松手普通 Back）；达到 `long_swipe_back_threshold_percent`（默认 80%）时，`kill` 动作将箭头裂变为红色 **X 与放射火花**（火花随继续内拉绽放），`background` 动作变为同向蓝色双层收纳箭头 `»` / `«`。Android Hook 侧长滑/箭头动作仍为 `contract` 待接入。
+4. **边缘长滑与纯矢量反馈**：左右边缘横拉由贴边矢量墨迹表示，不再弹出顶部进度卡。未达阈值显示**指向滑动方向**的 Back 箭头（左边缘拖入箭头朝右 `>`，右边缘拖入箭头朝左 `<`，松手普通 Back）；达到 `long_swipe_back_threshold_percent`（默认 80%）时，`kill` 动作将箭头裂变为红色 **X 与放射火花**（火花随继续内拉绽放），`background` 动作变为同向蓝色双层收纳箭头 `»` / `«`。Android Hook 侧长滑/箭头动作已接入并验证。Android 实现细节：墨迹窗口使用 `TYPE_SYSTEM_ERROR`（`FLAG_NOT_TOUCHABLE`，`fitInsetsTypes=0`；`type=2027` 会被 SurfaceFlinger 从合成中剔除）；底部仅在 `bottom_swipe_up` 属于 `home`/`custom_recents`/`dummy_takeover`/`back`/`none` 时接管；侧边轻点、未过 touchSlop 或竖向滚动透传给底层应用，侧边显式绑定非 `back`/`none` 动作时优先原逻辑；未达侧边阈值松手执行 `back`（默认 Back 返回栈上一页/桌面，非 Demo 中的特定 backStack 弹应用规则）。
 5. **逐帧命令接口（Demo）**：手机下方有「逐帧审视」控制条（场景下拉框 + 0.1% 进度滑块 + `±1%` 步进 + 播放/暂停），外部脚本也可直接调用 `TD.demoCtl.seek(id, p)` / `play(id, p)` / `pause()` / `list()`，无需模拟鼠标拖拽手势即可把任意过渡停在任意百分比查看。

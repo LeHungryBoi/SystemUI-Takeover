@@ -19,6 +19,13 @@ object AppConfig {
     const val UI_DARK_MODE = "ui_dark_mode"
     const val UI_DENSITY = "ui_density"
     const val HAPTIC_FEEDBACK = "haptic_feedback_enabled"
+    const val LONG_SWIPE_BACK_ENABLED = "long_swipe_back_enabled"
+    const val LONG_SWIPE_BACK_THRESHOLD_PERCENT = "long_swipe_back_threshold_percent"
+    const val LONG_SWIPE_BACK_ACTION = "long_swipe_back_action"
+    const val RECENTS_ARROW_FEEDBACK_ENABLED = "recents_arrow_feedback_enabled"
+    const val RECENTS_ARROW_TRIGGER_HEIGHT_PERCENT = "recents_arrow_trigger_height_percent"
+    const val LONG_SWIPE_THRESHOLD_DEFAULT = 80
+    const val RECENTS_ARROW_TRIGGER_DEFAULT = 20
     const val HAPTIC_FEEDBACK_TYPE = "haptic_feedback_type"
     const val GESTURE_EXECUTE_ON_RELEASE = "gesture_execute_on_release"
     const val AUTO_UPDATE_CHECK = "auto_update_check"

@@ -123,7 +123,8 @@ object AppConfig {
     const val PIE_ACTION = "pie"
     const val PARTIAL_SCREENSHOT_ACTION = "partial_screenshot"
     const val TOGGLE_IMMERSIVE_MODE_ACTION = "toggle_immersive_mode"
-    const val LAUNCHER_SWITCH_PILL_ENABLED = "launcher_switch_pill_enabled"
+    const val TAKEOVER_GESTURE_MODE_ENABLED = "takeover_gesture_mode_enabled"
+    const val GESTURE_MODE_PILL_ENABLED = "gesture_mode_pill_enabled"
     const val DUMMY_TAKEOVER_ACTION = "dummy_takeover"
     const val CUSTOM_RECENTS_ACTION = "custom_recents"
     const val PIE_RINGS = 2

@@ -1,6 +1,6 @@
 # 过渡与手势设计契约（No Pop-in / 精确锚点）
 
-本文定义过渡动画与手势路由的硬性规则。当前已在 `demo/` Web 原型完整实现并通过逐帧浏览器验证；Android 端已接入 Default 开启壳、关闭慢内缩（默认 0.85）、Launcher/App ↔ Recents 四方向空间连续编排和 2×3 网格，以及底部二段上滑识别器、纯矢量手势墨迹箭头和边缘长滑（Back / kill / background），均在 API 36 模拟器（`takeover_api36`）经真实触摸注入验证。Android 侧边未达长滑阈值的松手派发系统 `back`（侧边轻点/竖向滚动透传底层应用，显式绑定非 Back 的侧边动作优先）。
+本文定义过渡动画与手势路由的硬性规则。当前已在 `demo/` Web 原型完整实现并通过逐帧浏览器验证；Android 端已接入 Default 开启壳、关闭慢内缩（默认 0.85）、Launcher/App ↔ Recents 四方向空间连续编排和 2×3 网格，以及底部二段上滑识别器、纯矢量手势墨迹箭头和边缘长滑（Back / kill / background），均在 API 36 模拟器（`takeover_api36`）经真实触摸注入验证。Android 侧边未达长滑阈值的松手派发系统 `back`（侧边轻点/竖向滚动透传底层应用，显式绑定非 Back 的侧边动作优先）。以上二段/边缘接管受 `takeover_gesture_mode_enabled` 门控：由屏幕边缘悬浮球点按切换（ON 青色 / OFF 灰色，不切换桌面），ON 时 `GestureZoneOverlayController` 显示侧边热区、底部热区与二段阈值线，OFF 时全部隐藏并交还原生手势。桌面本身为 Demo 风 4 列正常桌面（上滑打开 App Drawer，不再上滑进 Recents），页数与壁纸校准解耦。
 
 ## 1. 禁止 Pop-in（总铁律）
 

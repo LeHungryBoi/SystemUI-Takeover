@@ -22,7 +22,7 @@ data class LauncherLayoutSnapshot(
     val pageCount: Int,
     val homePageIndex: Int,
     val pages: List<List<LauncherWorkspaceItem>>,
-    val columns: Int = 6,
+    val columns: Int = 4,
     val dockItems: List<LauncherWorkspaceItem> = emptyList(),
 )
 
@@ -33,7 +33,7 @@ data class LauncherLayoutRestoreResult(
 
 object LauncherLayoutBackup {
     const val SCHEMA_VERSION = 1
-    const val DEFAULT_COLUMNS = 6
+    const val DEFAULT_COLUMNS = 4
     const val MIN_COLUMNS = 3
     const val MAX_COLUMNS = 6
     private const val PREF_KEY = "launcher_layout_backup_json"

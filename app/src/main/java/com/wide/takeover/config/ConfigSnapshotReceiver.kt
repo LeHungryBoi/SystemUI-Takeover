@@ -19,6 +19,16 @@ class ConfigSnapshotReceiver : BroadcastReceiver() {
                 UpdateNotificationManager.cancelStaleAppNotification(context)
             }
             HookConfigSnapshot.ACTION_CONFIG_SNAPSHOT_REQUEST -> context.broadcastFullConfigSnapshot()
+            HookConfigSnapshot.ACTION_CONFIG_CHANGED -> {
+                if (!intent.getBooleanExtra(EXTRA_FROM_GESTURE_PILL, false)) return
+                val keys = intent.getStringArrayExtra(HookConfigSnapshot.EXTRA_KEYS) ?: return
+                val values = intent.getStringArrayExtra(HookConfigSnapshot.EXTRA_VALUES) ?: return
+                if (keys.size != values.size) return
+                context.configPrefs().edit().apply {
+                    keys.forEachIndexed { index, key -> putString(key, values[index]) }
+                }.apply()
+                HookConfigSnapshot.writeFromPreferences(context)
+            }
             HookConfigSnapshot.ACTION_HOOK_STATUS_RESPONSE -> {
                 val activeAt = intent.getLongExtra(HookConfigSnapshot.EXTRA_HOOK_ACTIVE_AT, 0L)
                 if (activeAt > 0L) {
@@ -26,5 +36,9 @@ class ConfigSnapshotReceiver : BroadcastReceiver() {
                 }
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_FROM_GESTURE_PILL = "from_gesture_mode_pill"
     }
 }

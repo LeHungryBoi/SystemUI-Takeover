@@ -3,6 +3,7 @@ package com.wide.takeover.hook
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -15,7 +16,9 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import com.wide.takeover.BuildConfig
 import com.wide.takeover.config.AppConfig
+import com.wide.takeover.config.ConfigSnapshotReceiver
 import com.wide.takeover.config.GestureZoneGeometryCalculator
 import com.wide.takeover.config.HookConfigSnapshot
 import com.wide.takeover.config.ModuleActivationState
@@ -91,10 +94,38 @@ object GestureManager {
         },
         log = ::log,
     )
-    private val launcherSwitchPillController by lazy {
-        LauncherSwitchPillController(
+    private val gestureZoneOverlayController by lazy {
+        GestureZoneOverlayController(
+            resolveConfig = { key, def -> configRepository.get(key, def) },
+            log = ::log,
+        )
+    }
+    private val gestureModePillController by lazy {
+        GestureModePillController(
             resolveConfig = { key, def -> configRepository.get(key, def) },
             reloadConfig = { configRepository.reloadAsync() },
+            onModeChanged = { enabled, userInitiated ->
+                val ctx = systemContext
+                if (userInitiated) {
+                    configRepository.updateLocal(AppConfig.TAKEOVER_GESTURE_MODE_ENABLED, enabled.toString())
+                    persistTakeoverModeConfig(enabled, ctx)
+                }
+                if (ctx != null) {
+                    gestureZoneOverlayController.updateVisibility(
+                        context = ctx,
+                        modeEnabled = enabled,
+                        pulse = userInitiated && enabled,
+                    )
+                }
+                if (!enabled) {
+                    inkGestureController.reset()
+                    gestureZoneOverlayController.setLiveDrag(null, null)
+                }
+            },
+            onPollTick = { enabled ->
+                val ctx = systemContext
+                if (ctx != null) gestureZoneOverlayController.updateVisibility(ctx, enabled)
+            },
             log = ::log,
         )
     }
@@ -106,6 +137,9 @@ object GestureManager {
                 mainHandler().post { actionDispatcher.executeKeyAction(actionCode, ctx) }
             },
             log = ::log,
+            onLiveDrag = { bottom, side ->
+                runCatching { gestureZoneOverlayController.setLiveDrag(bottom, side) }
+            },
         )
     }
     private val gestureDetector by lazy {
@@ -417,7 +451,7 @@ object GestureManager {
                 FlashlightManager.initialize(context, mainHandler())
                 configRepository.reloadAsync(::refreshDebugOverlay)
                 TakeoverHomeBridgeClient.bind(context, ::log)
-                launcherSwitchPillController.start(context)
+                gestureModePillController.start(context)
             }
             actionDispatcher.bindShellService(context)
         }
@@ -451,6 +485,7 @@ object GestureManager {
                         cancelFluidEffectGate()
                         gestureDetector.reset()
                         inkGestureController.reset()
+                        mainHandler().post { gestureZoneOverlayController.hide() }
                         KeyManager.reset()
                         mainHandler().post {
                             PieManager.dismiss()
@@ -523,7 +558,7 @@ object GestureManager {
                             configRepository.invalidate()
                             configRepository.reloadAsync(::refreshDebugOverlay)
                         }
-                        launcherSwitchPillController.onConfigChanged()
+                        gestureModePillController.onConfigChanged()
                         PremiumPluginLoader.retryChallengeIfNeeded(ctx)
                     }
                     HookConfigSnapshot.ACTION_EXECUTE_ACTION -> {
@@ -682,8 +717,8 @@ object GestureManager {
      */
     fun handleMotionEvent(event: MotionEvent, context: Context): Boolean {
         ensureSystemServerInitialized(context, initializeKeys = false)
-        launcherSwitchPillController.start(context)
-        if (launcherSwitchPillController.shouldPassThroughTouch(event)) return false
+        gestureModePillController.start(context)
+        if (gestureModePillController.shouldPassThroughTouch(event)) return false
 
         if (!configRepository.isGesturesEnabled()) return false
         if (GameModeManager.isActive) return false
@@ -701,6 +736,7 @@ object GestureManager {
             }
         }
 
+        if (!gestureModePillController.isTakeoverModeEnabled()) return false
         if (inkGestureController.handle(event, context)) return true
         return gestureDetector.handle(event, context)
     }
@@ -790,6 +826,29 @@ object GestureManager {
                 else -> java.lang.Long.parseLong(DEFAULT_FLUID_EFFECT_COLOR, 16).toInt()
             }
         }.getOrDefault(0xCCFFFFFF.toInt())
+    }
+
+    private fun persistTakeoverModeConfig(enabled: Boolean, context: Context?) {
+        val value = enabled.toString()
+        Thread {
+            runCatching {
+                val merged = HookConfigSnapshot.readFromHookFile() +
+                    (AppConfig.TAKEOVER_GESTURE_MODE_ENABLED to value)
+                HookConfigSnapshot.writeForHook(merged)
+            }
+            runCatching {
+                val target = context ?: return@runCatching
+                target.sendBroadcast(Intent(HookConfigSnapshot.ACTION_CONFIG_CHANGED).apply {
+                    component = ComponentName(
+                        BuildConfig.APPLICATION_ID,
+                        "${BuildConfig.APPLICATION_ID}.config.ConfigSnapshotReceiver",
+                    )
+                    putExtra(HookConfigSnapshot.EXTRA_KEYS, arrayOf(AppConfig.TAKEOVER_GESTURE_MODE_ENABLED))
+                    putExtra(HookConfigSnapshot.EXTRA_VALUES, arrayOf(value))
+                    putExtra(ConfigSnapshotReceiver.EXTRA_FROM_GESTURE_PILL, true)
+                })
+            }
+        }.apply { isDaemon = true; name = "TakeoverModePersist" }.start()
     }
 
     private const val DEFAULT_FLUID_EFFECT_COLOR = "CCFFFFFF"

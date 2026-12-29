@@ -23,6 +23,7 @@ internal class InkGestureController(
     private val resolveConfig: (String, String) -> String,
     private val dispatchAction: (String, Context) -> Unit,
     private val log: (String) -> Unit,
+    private val onLiveDrag: (bottomDragPx: Float?, sideDragPx: Float?) -> Unit = { _, _ -> },
 ) {
     private val handoff = NativeTouchHandoff(log)
     private val executor = Executors.newSingleThreadExecutor { r ->
@@ -37,6 +38,7 @@ internal class InkGestureController(
         session = null
         handoffSession?.let { runCatching { handoff.dispose(it) } }
         handoffSession = null
+        notifyLiveEnd()
         mainHandler().post { runCatching { overlay.hide() } }
     }
 
@@ -86,6 +88,7 @@ internal class InkGestureController(
         }
         val now = SystemClock.uptimeMillis()
         val drawInk = s.onMove(event.rawX, event.rawY, now, cfg)
+        notifyLiveMove(s, cfg)
         when {
             drawInk -> {
                 val drawable = if (s.mode == InkGestureLogic.Mode.BOTTOM) {
@@ -253,6 +256,35 @@ internal class InkGestureController(
     private fun clearStream() {
         session = null
         handoffSession = null
+        notifyLiveEnd()
+    }
+
+    private var lastLiveBottom = 0f
+    private var lastLiveSide = 0f
+
+    private fun notifyLiveMove(s: InkGestureLogic.Session, cfg: InkGestureLogic.Config) {
+        val bottom = if (s.mode == InkGestureLogic.Mode.BOTTOM) s.bottomDragPx else null
+        val side = if (s.mode == InkGestureLogic.Mode.SIDE && s.sideSwiping) s.sideSwipePx else null
+        val bVal = bottom ?: 0f
+        val sVal = side ?: 0f
+        val active = (bottom != null && bVal > 0f) || side != null
+        if (!active) return
+        val changed = kotlin.math.abs(bVal - lastLiveBottom) >= 4f ||
+            kotlin.math.abs(sVal - lastLiveSide) >= 4f
+        val crossed = bottom != null &&
+            (bVal >= cfg.maxBottomDragPx) != (lastLiveBottom >= cfg.maxBottomDragPx) ||
+            side != null && (sVal >= cfg.sideThresholdPx) != (lastLiveSide >= cfg.sideThresholdPx)
+        if (changed || crossed || lastLiveBottom == 0f && lastLiveSide == 0f) {
+            lastLiveBottom = bVal
+            lastLiveSide = sVal
+            mainHandler().post { runCatching { onLiveDrag(bottom, side) } }
+        }
+    }
+
+    private fun notifyLiveEnd() {
+        lastLiveBottom = 0f
+        lastLiveSide = 0f
+        mainHandler().post { runCatching { onLiveDrag(null, null) } }
     }
 
     private fun isKeyguardLocked(context: Context): Boolean =

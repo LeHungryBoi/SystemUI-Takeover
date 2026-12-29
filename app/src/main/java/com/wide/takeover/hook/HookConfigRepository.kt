@@ -33,6 +33,11 @@ internal class HookConfigRepository(
         lastConfigLoad = 0L
     }
 
+    fun updateLocal(key: String, value: String) {
+        configCache[key] = value
+        lastConfigLoad = System.currentTimeMillis()
+    }
+
     fun updateFromBroadcast(keys: Array<String>, values: Array<String>, fullSnapshot: Boolean) {
         if (keys.size != values.size) {
             log("Ignoring malformed config broadcast: keys=${keys.size} values=${values.size}")

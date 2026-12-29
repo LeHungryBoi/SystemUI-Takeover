@@ -22,7 +22,6 @@ import com.wide.takeover.config.putConfig
 import com.wide.takeover.diagnostics.RecentDiagnostics
 import com.wide.takeover.hook.RecentTasksController
 import com.wide.takeover.recents.RecentTaskItem
-import com.example.data.repository.WallpaperRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -68,7 +67,6 @@ class TakeoverHomeViewModel : ViewModel() {
     private var snapshotJob: Job? = null
     private var boundsPushJob: Job? = null
     private var sessionObserverJob: Job? = null
-    private var wallpaperStateJob: Job? = null
     private var appContext: Context? = null
 
     fun initialize(context: Context, intent: Intent?) {
@@ -81,16 +79,8 @@ class TakeoverHomeViewModel : ViewModel() {
         ).toIntOrNull() ?: AppConfig.LAUNCHER_HOME_PAGE_DEFAULT
         _uiState.update { it.copy(homePageIndex = storedHome.coerceAtLeast(0)) }
 
-        val wallpaperRepository = WallpaperRepository.getInstance(applicationContext)
-        if (wallpaperStateJob == null) {
-            wallpaperStateJob = viewModelScope.launch {
-                wallpaperRepository.appState.collectLatest { wallpaperState ->
-                    applyLauncherLayout(
-                        context = applicationContext,
-                        pageCount = wallpaperState.calibration.pageCount,
-                    )
-                }
-            }
+        if (appsCatalogLoaded) {
+            applyLauncherLayout(applicationContext)
         }
 
         if (!appsLoaded) {
@@ -246,7 +236,34 @@ class TakeoverHomeViewModel : ViewModel() {
         context.putConfig(AppConfig.LAUNCHER_PINNED_APPS, serialized)
     }
 
-    private fun applyLauncherLayout(context: Context, pageCount: Int) {
+    private fun resolveTargetPageCount(context: Context): Int {
+        val raw = LauncherLayoutBackup.readRaw(context) ?: return DEFAULT_WORKSPACE_PAGES
+        return runCatching {
+            org.json.JSONObject(raw).optInt("pageCount", DEFAULT_WORKSPACE_PAGES).coerceIn(DEFAULT_WORKSPACE_PAGES, 7)
+        }.getOrDefault(DEFAULT_WORKSPACE_PAGES)
+    }
+
+    private fun defaultSeededLayout(apps: List<LaunchableAppEntry>, homeIndex: Int): LauncherLayoutSnapshot {
+        val sorted = apps.sortedBy { it.label.lowercase() }
+        fun toItems(list: List<LaunchableAppEntry>) =
+            list.map { LauncherWorkspaceItem(id = "app:${it.packageName}", app = it) }
+        val pool = sorted.drop(DOCK_DEFAULT_COUNT)
+        val safeHome = homeIndex.coerceIn(0, DEFAULT_WORKSPACE_PAGES - 1)
+        val pages = List(DEFAULT_WORKSPACE_PAGES) { pageIndex ->
+            val chunkIndex = (pageIndex - safeHome + DEFAULT_WORKSPACE_PAGES) % DEFAULT_WORKSPACE_PAGES
+            val slice = pool.drop(chunkIndex * DEFAULT_PAGE_CAPACITY).take(DEFAULT_PAGE_CAPACITY)
+            if (slice.isNotEmpty()) toItems(slice) else toItems(sorted.take(DEFAULT_PAGE_CAPACITY))
+        }
+        return LauncherLayoutSnapshot(
+            pageCount = DEFAULT_WORKSPACE_PAGES,
+            homePageIndex = safeHome,
+            pages = pages,
+            columns = LauncherLayoutBackup.DEFAULT_COLUMNS,
+            dockItems = toItems(sorted.take(DOCK_DEFAULT_COUNT)),
+        )
+    }
+
+    private fun applyLauncherLayout(context: Context, pageCount: Int = resolveTargetPageCount(context)) {
         if (!appsCatalogLoaded) return
         val current = _uiState.value
         val stored = LauncherLayoutBackup.readRaw(context)
@@ -261,21 +278,7 @@ class TakeoverHomeViewModel : ViewModel() {
         } else {
             null
         }
-        val resolved = layout ?: run {
-            val plan = LauncherPageAllocator.allocate(
-                allApps = current.allApps,
-                requestedHomePageIndex = current.homePageIndex,
-                pageCount = pageCount,
-                pinnedAppPages = readPinnedApps(context),
-            )
-            LauncherLayoutSnapshot(
-                pageCount = plan.pages.size,
-                homePageIndex = plan.homePageIndex,
-                pages = plan.pages.map { page ->
-                    page.map { app -> LauncherWorkspaceItem(id = "app:${app.packageName}", app = app) }
-                },
-            )
-        }
+        val resolved = layout ?: defaultSeededLayout(current.allApps, current.homePageIndex)
         _uiState.update {
             it.copy(
                 dockItems = resolved.dockItems,
@@ -302,9 +305,7 @@ class TakeoverHomeViewModel : ViewModel() {
     }
 
     fun reloadLauncherLayout(context: Context) {
-        val pageCount = WallpaperRepository.getInstance(context.applicationContext)
-            .appState.value.calibration.pageCount
-        applyLauncherLayout(context.applicationContext, pageCount)
+        applyLauncherLayout(context.applicationContext)
     }
 
     fun exportLauncherLayoutBackup(): String =
@@ -549,15 +550,11 @@ class TakeoverHomeViewModel : ViewModel() {
 
             _uiState.update { current ->
                 current.copy(
-                    dockItems = emptyList(),
                     allApps = entries.sortedBy { it.label.lowercase() },
                 )
             }
             appsCatalogLoaded = true
-            appContext?.let { context ->
-                val pageCount = WallpaperRepository.getInstance(context).appState.value.calibration.pageCount
-                applyLauncherLayout(context, pageCount)
-            }
+            appContext?.let { context -> applyLauncherLayout(context) }
 
             val icons = HashMap<String, ImageBitmap?>(entries.size)
             for (entry in entries) {
@@ -620,6 +617,12 @@ class TakeoverHomeViewModel : ViewModel() {
         runCatching {
             pm.getApplicationIcon(packageName).toBitmap(width = 128, height = 128).asImageBitmap()
         }.getOrNull()
+
+    private companion object {
+        const val DEFAULT_WORKSPACE_PAGES = 3
+        const val DOCK_DEFAULT_COUNT = 4
+        const val DEFAULT_PAGE_CAPACITY = 12
+    }
 
     private fun extractTasksFromIntent(intent: Intent): List<RecentTaskItem>? {
         val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

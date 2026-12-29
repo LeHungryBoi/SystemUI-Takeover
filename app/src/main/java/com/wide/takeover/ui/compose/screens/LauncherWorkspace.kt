@@ -1,22 +1,19 @@
 package com.wide.takeover.ui.compose.screens
 
 import android.graphics.Rect
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -58,20 +54,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,16 +68,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.wide.takeover.R
 import com.wide.takeover.ui.LaunchableAppEntry
 import com.wide.takeover.ui.LauncherFolderEntry
 import com.wide.takeover.ui.LauncherWorkspaceItem
 import com.wide.takeover.ui.TakeoverHomeUiState
 import com.wide.takeover.ui.compose.components.EdgeXIcons
-import com.wide.takeover.ui.compose.theme.LocalEdgeXColors
-import kotlin.math.roundToInt
-import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private val LauncherPillBg = Color(0xA6131822)
 private val LauncherPillBorder = Color(0x2EFFFFFF)
@@ -98,38 +88,23 @@ fun LauncherWorkspace(
     state: TakeoverHomeUiState,
     pagerState: PagerState,
     onLaunchApp: (LaunchableAppEntry, Rect?) -> Unit,
-    onSetHomePage: (Int) -> Unit,
     onUpdateSearchQuery: (String) -> Unit,
-    onOpenRecents: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenLayoutBackup: () -> Unit,
     onOpenWallpaperSettings: () -> Unit,
     onPinApp: (LaunchableAppEntry, Int) -> Unit,
     onClearIconBounds: () -> Unit,
     onReportIconBounds: (String, Rect) -> Unit,
-    onEdgePullChanged: (Float) -> Unit,
-    onScrubRecentsDelta: (Float) -> Unit,
-    onScrubRecentsRelease: () -> Unit,
     sceneProgress: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
-    val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
-    val edgeMaxPullPx = with(density) { configuration.screenWidthDp.dp.toPx() * 0.55f }
-    val workspaceColumns = state.workspaceColumns.coerceIn(3, 6)
-    val workspaceIconSize = (
-        (configuration.screenWidthDp.dp - 40.dp - 8.dp * (workspaceColumns - 1).toFloat()) / workspaceColumns.toFloat()
-    ).coerceIn(38.dp, 54.dp)
-
-    val pageCount = state.workspacePages.size.coerceAtLeast(1)
     val scope = rememberCoroutineScope()
-    val edgeController = remember(pageCount, edgeMaxPullPx) {
-        com.wide.takeover.ui.LauncherEdgeRevealController(edgeMaxPullPx)
-    }
-    val edgeAnim = remember { Animatable(0f) }
-    var edgeFraction by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val openDrawerThresholdPx = with(density) { 44.dp.toPx() }
+    val pageCount = state.workspacePages.size.coerceAtLeast(1)
     var appDrawerOpen by remember { mutableStateOf(false) }
     var openedFolder by remember { mutableStateOf<LauncherFolderEntry?>(null) }
+    val recentsVisible = sceneProgress > 0.02f
+
     BackHandler(enabled = appDrawerOpen || state.searchQuery.isNotBlank()) {
         when {
             appDrawerOpen && state.searchQuery.isNotBlank() -> onUpdateSearchQuery("")
@@ -138,7 +113,6 @@ fun LauncherWorkspace(
         }
     }
 
-    val recentsVisible = sceneProgress > 0.02f
     LaunchedEffect(recentsVisible) {
         if (recentsVisible) {
             appDrawerOpen = false
@@ -151,141 +125,68 @@ fun LauncherWorkspace(
         onClearIconBounds()
     }
 
-    val edgeNestedScroll = remember(pagerState, pageCount) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val returned = edgeController.consumeReturnDelta(available.x)
-                if (returned != 0f) {
-                    edgeFraction = edgeController.fraction
-                    onEdgePullChanged(edgeFraction)
-                    if (edgeController.consumeFastSnapBackRequest()) {
-                        val releaseStart = edgeFraction
-                        scope.launch {
-                            edgeAnim.snapTo(releaseStart)
-                            edgeAnim.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(durationMillis = 150),
-                            ) {
-                                edgeFraction = value
-                                onEdgePullChanged(value)
-                            }
-                            edgeController.reset()
-                        }
-                    } else {
-                        scope.launch { edgeAnim.snapTo(edgeFraction) }
-                    }
-                    return Offset(returned, 0f)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                val next = edgeController.onPostScroll(
-                    unconsumedX = available.x,
-                    atFirstPage = pagerState.currentPage == 0,
-                    atLastPage = pagerState.currentPage == pageCount - 1,
-                ) ?: return Offset.Zero
-                edgeFraction = next
-                onEdgePullChanged(next)
-                scope.launch { edgeAnim.snapTo(next) }
-                return Offset(available.x, 0f)
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (abs(edgeFraction) > 0.0005f) {
-                    edgeAnim.snapTo(edgeFraction)
-                    val fastReturn = edgeController.shouldSnapBackFast()
-                    edgeAnim.animateTo(
-                        targetValue = 0f,
-                        animationSpec = tween(
-                            durationMillis = if (fastReturn) 150 else 350,
-                        ),
-                    ) {
-                        edgeFraction = value
-                        onEdgePullChanged(value)
-                    }
-                    edgeController.reset()
-                }
-                return Velocity.Zero
-            }
-        }
-    }
-
     Box(modifier = modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onVerticalDrag = { change, dragAmount ->
-                        if (dragAmount < 0f) {
-                            change.consume()
-                            onScrubRecentsDelta(dragAmount)
-                        }
-                    },
-                    onDragEnd = { onScrubRecentsRelease() },
-                    onDragCancel = { onScrubRecentsRelease() },
-                )
-            },
-    ) {
-        // The workspace viewport stays full-screen. Only its interactive contents
-        // transform; the launcher wallpaper surface is a separate, stationary layer.
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    val progress = sceneProgress.coerceIn(0f, 1f)
-                    val contentScale = 1f - (progress * 0.06f)
-                    scaleX = contentScale
-                    scaleY = contentScale
-                    alpha = 1f
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .pointerInput(appDrawerOpen, recentsVisible) {
+                    var totalDragY = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { totalDragY = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            if (!appDrawerOpen && !recentsVisible) {
+                                totalDragY += dragAmount
+                                if (totalDragY < -openDrawerThresholdPx || totalDragY < 0f) {
+                                    change.consume()
+                                }
+                                if (totalDragY < -openDrawerThresholdPx) {
+                                    appDrawerOpen = true
+                                    onUpdateSearchQuery("")
+                                }
+                            }
+                        },
+                        onDragEnd = { totalDragY = 0f },
+                        onDragCancel = { totalDragY = 0f },
+                    )
                 },
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val progress = sceneProgress.coerceIn(0f, 1f)
+                        val contentScale = 1f - (progress * 0.06f)
+                        scaleX = contentScale
+                        scaleY = contentScale
+                        alpha = 1f
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                LauncherClockWidget()
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = 1,
-                    overscrollEffect = null,
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(edgeNestedScroll),
-                ) { pageIndex ->
-                    val pageItems = state.workspacePages.getOrElse(pageIndex) { emptyList() }
-                    val isVisiblePage = pageIndex == pagerState.currentPage
-                    if (pageItems.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.launcher_empty_desktop_hint),
-                                color = Color.White.copy(alpha = 0.38f),
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(bottom = 28.dp),
-                            )
-                        }
-                    } else {
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
+                        beyondViewportPageCount = 1,
+                        overscrollEffect = null,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { pageIndex ->
+                        val pageItems = state.workspacePages.getOrElse(pageIndex) { emptyList() }
+                        val isVisiblePage = pageIndex == pagerState.currentPage
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(workspaceColumns),
+                            columns = GridCells.Fixed(4),
                             userScrollEnabled = false,
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = 560.dp),
+                            modifier = Modifier.fillMaxSize(),
                         ) {
                             items(pageItems, key = { it.id }) { item ->
                                 val entry = item.app
@@ -298,16 +199,16 @@ fun LauncherWorkspace(
                                         reportBounds = isVisiblePage,
                                         onReportBounds = onReportIconBounds,
                                         onClick = { rect -> onLaunchApp(entry, rect) },
-                                        iconSize = workspaceIconSize,
+                                        iconSize = 52.dp,
                                     )
                                     folder != null -> LauncherFolderTile(
                                         folder = folder,
                                         icons = state.appIcons,
-                                        iconSize = workspaceIconSize,
+                                        iconSize = 52.dp,
                                         onClick = { openedFolder = folder },
                                     )
                                     item.isSpacer -> Spacer(
-                                        modifier = Modifier.fillMaxWidth().height(workspaceIconSize + 28.dp),
+                                        modifier = Modifier.fillMaxWidth().height(80.dp),
                                     )
                                     else -> Unit
                                 }
@@ -315,141 +216,181 @@ fun LauncherWorkspace(
                         }
                     }
                 }
+
+                if (pageCount > 1) {
+                    PageIndicatorRow(
+                        currentPage = pagerState.currentPage,
+                        pageCount = pageCount,
+                        onSelectPage = { index ->
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                        },
+                    )
+                }
+
+                LauncherBottomDock(
+                    dockItems = state.dockItems,
+                    appIcons = state.appIcons,
+                    onLaunchDockApp = onLaunchApp,
+                    onReportIconBounds = onReportIconBounds,
+                    onOpenFolder = { openedFolder = it },
+                )
+            }
         }
 
-        if (pageCount > 1) {
-            PageIndicatorRow(
-                currentPage = pagerState.currentPage,
-                homePageIndex = state.homePageIndex,
-                onSetHomePage = onSetHomePage,
-                pageCount = pageCount,
-            )
-        }
-
-        LauncherBottomDock(
-            dockItems = state.dockItems,
-            appIcons = state.appIcons,
-            onLaunchDockApp = { entry, rect -> onLaunchApp(entry, rect) },
-            onReportIconBounds = onReportIconBounds,
-            onOpenFolder = { openedFolder = it },
-            onOpenAppDrawer = { appDrawerOpen = true; onUpdateSearchQuery("") },
-            onOpenWallpaperSettings = onOpenWallpaperSettings,
-            onOpenRecents = onOpenRecents,
-        )
-        }
-    }
-
-    if (openedFolder != null) {
-        val folder = openedFolder!!
-        Dialog(onDismissRequest = { openedFolder = null }) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = Color(0xF21A1D24),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+        openedFolder?.let { folder ->
+            Dialog(onDismissRequest = { openedFolder = null }) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color(0xF21A1D24),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                 ) {
-                    Text(folder.label, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        contentPadding = PaddingValues(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.heightIn(max = 420.dp),
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        items(folder.apps, key = { it.packageName }) { entry ->
-                            LauncherAppTile(
-                                entry = entry,
-                                icon = state.appIcons[entry.packageName],
-                                showLabel = true,
-                                reportBounds = true,
-                                onReportBounds = onReportIconBounds,
-                                onClick = { rect ->
-                                    openedFolder = null
-                                    onLaunchApp(entry, rect)
-                                },
-                            )
+                        Text(folder.label, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            contentPadding = PaddingValues(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.heightIn(max = 420.dp),
+                        ) {
+                            items(folder.apps, key = { it.packageName }) { entry ->
+                                LauncherAppTile(
+                                    entry = entry,
+                                    icon = state.appIcons[entry.packageName],
+                                    showLabel = true,
+                                    reportBounds = true,
+                                    onReportBounds = onReportIconBounds,
+                                    onClick = { rect ->
+                                        openedFolder = null
+                                        onLaunchApp(entry, rect)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
 
-    if (appDrawerOpen) {
-        LauncherAppDrawer(
-            state = state,
-            currentPage = pagerState.currentPage,
-            onLaunchApp = { entry, rect ->
-                appDrawerOpen = false
-                onUpdateSearchQuery("")
-                onLaunchApp(entry, rect)
-            },
-            onPinApp = { entry, targetPage ->
-                onPinApp(entry, targetPage)
-                appDrawerOpen = false
-                onUpdateSearchQuery("")
-            },
-            onSearchChange = onUpdateSearchQuery,
-            onOpenSettings = {
-                appDrawerOpen = false
-                onUpdateSearchQuery("")
-                onOpenSettings()
-            },
-            onReportIconBounds = onReportIconBounds,
-            onOpenBackup = {
-                appDrawerOpen = false
-                onUpdateSearchQuery("")
-                onOpenLayoutBackup()
-            },
-            onDismiss = { appDrawerOpen = false; onUpdateSearchQuery("") },
-        )
+        AnimatedVisibility(
+            visible = appDrawerOpen,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LauncherAppDrawer(
+                state = state,
+                currentPage = pagerState.currentPage,
+                onLaunchApp = { entry, rect ->
+                    appDrawerOpen = false
+                    onUpdateSearchQuery("")
+                    onLaunchApp(entry, rect)
+                },
+                onPinApp = { entry, targetPage ->
+                    onPinApp(entry, targetPage)
+                    appDrawerOpen = false
+                    onUpdateSearchQuery("")
+                },
+                onSearchChange = onUpdateSearchQuery,
+                onOpenSettings = {
+                    appDrawerOpen = false
+                    onUpdateSearchQuery("")
+                    onOpenSettings()
+                },
+                onOpenWallpaperSettings = {
+                    appDrawerOpen = false
+                    onUpdateSearchQuery("")
+                    onOpenWallpaperSettings()
+                },
+                onReportIconBounds = onReportIconBounds,
+                onDismiss = {
+                    appDrawerOpen = false
+                    onUpdateSearchQuery("")
+                },
+            )
+        }
     }
+}
+
+@Composable
+private fun LauncherClockWidget() {
+    var timeText by remember { mutableStateOf("") }
+    var dateText by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("M月d日 EEEE", Locale.CHINA)
+        while (true) {
+            val now = Date()
+            timeText = timeFormat.format(now)
+            dateText = dateFormat.format(now)
+            delay(1000)
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0x14FFFFFF))
+            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(24.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column {
+            Text(
+                text = timeText,
+                color = Color.White,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-1).sp,
+            )
+            Text(
+                text = dateText,
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF5CC8FF)),
+        )
     }
 }
 
 @Composable
 private fun PageIndicatorRow(
     currentPage: Int,
-    homePageIndex: Int,
     pageCount: Int,
-    onSetHomePage: (Int) -> Unit,
+    onSelectPage: (Int) -> Unit,
 ) {
-    val colors = LocalEdgeXColors.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(bottom = 10.dp),
     ) {
         for (idx in 0 until pageCount) {
             val active = idx == currentPage
-            val isHome = idx == homePageIndex
-            val width by animateDpAsState(
-                targetValue = if (active) 22.dp else 8.dp,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                label = "page_dot_width",
-            )
             Box(
                 modifier = Modifier
-                    .size(width = width + 12.dp, height = 24.dp)
                     .clip(CircleShape)
-                    .clickable { onSetHomePage(idx) },
+                    .clickable { onSelectPage(idx) }
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .height(8.dp)
-                        .width(width)
+                        .height(5.dp)
+                        .width(if (active) 16.dp else 5.dp)
                         .clip(CircleShape)
-                        .background(
-                            when {
-                                active -> colors.accent
-                                isHome -> colors.accent.copy(alpha = 0.55f)
-                                else -> Color.White.copy(alpha = 0.36f)
-                            },
-                        ),
+                        .background(if (active) Color.White else Color.White.copy(alpha = 0.35f)),
                 )
             }
         }
@@ -463,65 +404,39 @@ private fun LauncherBottomDock(
     onLaunchDockApp: (LaunchableAppEntry, Rect?) -> Unit,
     onReportIconBounds: (String, Rect) -> Unit,
     onOpenFolder: (LauncherFolderEntry) -> Unit,
-    onOpenAppDrawer: () -> Unit,
-    onOpenWallpaperSettings: () -> Unit,
-    onOpenRecents: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(30.dp),
-            color = LauncherPillBg,
-            border = BorderStroke(1.dp, LauncherPillBorder),
-            modifier = Modifier.widthIn(max = 520.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceAround,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(30.dp))
+                .background(Color(0x1AFFFFFF))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                    .horizontalScroll(rememberScrollState()),
-            ) {
-                dockItems.forEach { item ->
-                    val app = item.app
-                    val folder = item.folder
-                    when {
-                        app != null -> LauncherDockAppTile(
-                            entry = app,
-                            icon = appIcons[app.packageName],
-                            onReportBounds = onReportIconBounds,
-                            onClick = { rect -> onLaunchDockApp(app, rect) },
-                        )
-                        folder != null -> LauncherDockFolderTile(
-                            folder = folder,
-                            icons = appIcons,
-                            onClick = { onOpenFolder(folder) },
-                        )
-                        else -> Unit
-                    }
+            dockItems.take(5).forEach { item ->
+                when {
+                    item.app != null -> LauncherDockAppTile(
+                        entry = item.app,
+                        icon = appIcons[item.app.packageName],
+                        onReportBounds = onReportIconBounds,
+                        onClick = { rect -> onLaunchDockApp(item.app, rect) },
+                    )
+                    item.folder != null -> LauncherFolderTile(
+                        folder = item.folder,
+                        icons = appIcons,
+                        iconSize = 50.dp,
+                        onClick = { onOpenFolder(item.folder) },
+                    )
+                    else -> Unit
                 }
-                LauncherDockAction(
-                    label = stringResource(R.string.launcher_drawer_title),
-                    icon = EdgeXIcons.Apps,
-                    onClick = onOpenAppDrawer,
-                    testTag = "launcher_open_drawer_button",
-                )
-                LauncherDockAction(
-                    label = stringResource(R.string.launcher_wallpaper_settings),
-                    icon = EdgeXIcons.Wallpaper,
-                    onClick = onOpenWallpaperSettings,
-                    testTag = "launcher_wallpaper_settings_button",
-                )
-                LauncherDockAction(
-                    label = stringResource(R.string.launcher_open_recents),
-                    icon = EdgeXIcons.CustomRecents,
-                    onClick = onOpenRecents,
-                    testTag = "launcher_open_recents_button",
-                )
             }
         }
     }
@@ -535,106 +450,33 @@ private fun LauncherDockAppTile(
     onClick: (Rect?) -> Unit,
 ) {
     var measuredRect by remember(entry.packageName) { mutableStateOf<Rect?>(null) }
-    Surface(
-        onClick = { onClick(measuredRect) },
-        shape = RoundedCornerShape(12.dp),
-        color = Color.Transparent,
+    Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(50.dp)
             .onGloballyPositioned { coordinates ->
                 coordinates.toWindowRectOrNull()?.let { rect ->
                     measuredRect = rect
                     onReportBounds(entry.packageName, rect)
                 }
-            },
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (icon != null) {
-                Image(
-                    bitmap = icon,
-                    contentDescription = entry.label,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
-                )
-            } else {
-                Icon(
-                    painter = painterResource(EdgeXIcons.Apps),
-                    contentDescription = entry.label,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
             }
-        }
-    }
-}
-
-@Composable
-private fun LauncherDockFolderTile(
-    folder: LauncherFolderEntry,
-    icons: Map<String, ImageBitmap?>,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = LauncherPillBg,
-        border = BorderStroke(1.dp, LauncherPillBorder),
-        modifier = Modifier.size(36.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick(measuredRect) }
+            .testTag("launcher_dock_${entry.packageName}"),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.padding(3.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            repeat(2) { rowIndex ->
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(2) { columnIndex ->
-                        val app = folder.apps.getOrNull(rowIndex * 2 + columnIndex)
-                        val icon = app?.let { icons[it.packageName] }
-                        if (icon != null) {
-                            Image(
-                                bitmap = icon,
-                                contentDescription = app?.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(13.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(13.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(Color.White.copy(alpha = 0.10f)),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LauncherDockAction(
-    label: String,
-    icon: Int,
-    onClick: () -> Unit,
-    testTag: String,
-) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = Color.Transparent,
-        modifier = Modifier
-            .size(36.dp)
-            .testTag(testTag),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
+        if (icon != null) {
+            Image(
+                bitmap = icon,
+                contentDescription = entry.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
+            )
+        } else {
             Icon(
-                painter = painterResource(icon),
-                contentDescription = label,
+                painter = painterResource(EdgeXIcons.Apps),
+                contentDescription = entry.label,
                 tint = Color.White,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(26.dp),
             )
         }
     }
@@ -659,7 +501,7 @@ private fun LauncherFolderTile(
         Surface(
             modifier = Modifier.size(iconSize),
             shape = RoundedCornerShape(16.dp),
-            color = Color(0xA6131822),
+            color = LauncherPillBg,
             border = BorderStroke(1.dp, LauncherPillBorder),
         ) {
             Column(
@@ -694,8 +536,7 @@ private fun LauncherFolderTile(
         Text(
             text = folder.label,
             color = Color.White,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -713,15 +554,8 @@ private fun LauncherAppTile(
     onReportBounds: (String, Rect) -> Unit,
     onClick: (Rect?) -> Unit,
     modifier: Modifier = Modifier,
-    iconSize: Dp = 54.dp,
+    iconSize: Dp = 52.dp,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "icon_press_scale",
-    )
     var measuredRect by remember(entry.packageName) { mutableStateOf<Rect?>(null) }
 
     Column(
@@ -732,7 +566,7 @@ private fun LauncherAppTile(
             .widthIn(min = 48.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(
-                interactionSource = interactionSource,
+                interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = { onClick(measuredRect) },
             )
@@ -745,13 +579,7 @@ private fun LauncherAppTile(
                 .onGloballyPositioned { coords ->
                     val rect = coords.toWindowRectOrNull() ?: return@onGloballyPositioned
                     measuredRect = rect
-                    if (reportBounds) {
-                        onReportBounds(entry.packageName, rect)
-                    }
-                }
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
+                    if (reportBounds) onReportBounds(entry.packageName, rect)
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -786,9 +614,8 @@ private fun LauncherAppTile(
         if (showLabel) {
             Text(
                 text = entry.label,
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,

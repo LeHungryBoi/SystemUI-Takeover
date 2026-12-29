@@ -28,7 +28,8 @@
 | `long_swipe_back_action` | `"kill"` | `"kill"` / `"background"` | `implemented` | 达到长滑阈值后的动作：`kill` 移除前台非 Takeover 任务并 `forceStopPackage`（默认），`background` `moveTaskToBack` 退到后台（失败回退 Home） |
 | `recents_arrow_feedback_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 底部两段上滑的矢量箭头绘制与叠层变形反馈（Demo 与 Android 均已接入；关闭时不拦截底部） |
 | `recents_arrow_trigger_height_percent` | `"20"` | `10`–`45`（步进 1） | `implemented` | 第二段（最近任务）触发距离占屏高百分比；低于该距离的第一段上滑松手回桌面（Recents 前台亦回桌面） |
-| `launcher_switch_pill_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 桌面切换悬浮球：贴边停靠小把手可拉出成圆球，点按在 TakeOver 与原默认 HOME 桌面（ROLE_HOME holder，回退非本包 HOME）间来回切换；命中 pill 区域的触摸流不经边缘手势拦截 |
+| `takeover_gesture_mode_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | TakeOver 手势接管总开关：开启时拦截底部两段上滑与左右边缘手势并显示热区/阈值叠加层；关闭时不拦截任何手势、热区隐藏并交还原生手势 |
+| `gesture_mode_pill_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 手势接管悬浮球：青色电源图标为 ON、灰色为 OFF；点按切换接管模式（不切换桌面），长按拖动贴边或悬浮，停靠时竖拖沿边移动 |
 | `recents_grid_columns` | `"2"` | `"2"` / `"3"` | `contract` | 网格最近任务列数（默认 2 列） |
 | `recents_shape_morph_to_card` | `"true"` | `"true"` / `"false"` | `contract` | 松手后窗口外轮廓连续缩进网格卡片（而非整窗淡出） |
 | `recents_show_app_labels` | `"true"` | `"true"` / `"false"` | `contract` | 卡片顶部显示图标和应用名称 |

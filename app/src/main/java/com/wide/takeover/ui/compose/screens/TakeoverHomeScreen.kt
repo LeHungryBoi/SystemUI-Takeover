@@ -14,18 +14,17 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
-import com.example.render.LauncherWallpaperSurfaceView
 import com.wide.takeover.config.AppConfig
 import com.wide.takeover.config.TakeoverSessionHolder
 import com.wide.takeover.config.getConfigString
@@ -98,9 +97,6 @@ fun TakeoverHomeScreen(
     var cardExitTaskId by remember { mutableStateOf<Int?>(null) }
     var activeScrubMode by remember { mutableIntStateOf(RecentTasksController.MODE_RECENTS) }
 
-    var wallpaperSurface by remember { mutableStateOf<LauncherWallpaperSurfaceView?>(null) }
-    var wallpaperEdgeFraction by remember { mutableFloatStateOf(0f) }
-
     val pageCount = state.workspacePages.size.coerceAtLeast(1)
     val pagerState = rememberPagerState(
         initialPage = state.homePageIndex.coerceIn(0, pageCount - 1),
@@ -108,14 +104,6 @@ fun TakeoverHomeScreen(
     )
     val settleSpring = remember {
         spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
-    }
-
-    LaunchedEffect(pagerState, wallpaperSurface) {
-        snapshotFlow {
-            pagerState.currentPage + pagerState.currentPageOffsetFraction to wallpaperEdgeFraction
-        }.collect { (position, edgeFraction) ->
-            wallpaperSurface?.setLauncherPagePosition(position, edgeFraction)
-        }
     }
 
     LaunchedEffect(state.homePageIndex, state.allApps.isNotEmpty(), pageCount) {
@@ -225,56 +213,55 @@ fun TakeoverHomeScreen(
     }
     val workspaceProgress = if (isAppToRecentsEntry || exitCardId != null) 1f else p
 
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF090C12))) {
-        AndroidView(
-            factory = { viewContext ->
-                LauncherWallpaperSurfaceView(viewContext).also { wallpaperSurface = it }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF132238), Color(0xFF18233B), Color(0xFF101828)),
+                ),
+            )
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0x6B58A6FF), Color.Transparent),
+                        center = Offset(size.width * 0.9f, size.height * 0.3f),
+                        radius = size.width * 0.85f,
+                    ),
+                    radius = size.width * 0.85f,
+                    center = Offset(size.width * 0.9f, size.height * 0.3f),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0x52815CFF), Color.Transparent),
+                        center = Offset(size.width * 0.08f, size.height * 0.56f),
+                        radius = size.width * 0.75f,
+                    ),
+                    radius = size.width * 0.75f,
+                    center = Offset(size.width * 0.08f, size.height * 0.56f),
+                )
             },
-            modifier = Modifier.fillMaxSize(),
-        )
-
+    ) {
         LauncherWorkspace(
             state = state,
             pagerState = pagerState,
             onLaunchApp = onLaunchApp,
-            onSetHomePage = onSetHomePage,
             onUpdateSearchQuery = onUpdateSearchQuery,
-            onOpenRecents = {
-                onRefreshTasks()
-                activeMode = RecentTasksController.MODE_RECENTS
-                activeRoute = RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
-                targetTaskId = -1
-                onReportHomeMode(RecentTasksController.MODE_RECENTS)
-                scope.launch { sceneProgress.animateTo(1f, routeTween) }
-            },
             onOpenSettings = onOpenSettings,
-            onOpenLayoutBackup = onOpenLayoutBackup,
             onOpenWallpaperSettings = onOpenWallpaperSettings,
             onPinApp = onPinApp,
             onClearIconBounds = onClearIconBounds,
             onReportIconBounds = onReportIconBounds,
-            onEdgePullChanged = { wallpaperEdgeFraction = it },
-            onScrubRecentsDelta = { dragAmount ->
-                scope.launch {
-                    if (sceneProgress.value <= 0.02f) onRefreshTasks()
-                    activeMode = RecentTasksController.MODE_RECENTS
-                    activeRoute = RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
-                    sceneProgress.snapTo((sceneProgress.value - dragAmount / 680f).coerceIn(0f, 1f))
-                }
-            },
-            onScrubRecentsRelease = {
-                scope.launch {
-                    if (sceneProgress.value >= 0.22f) {
-                        onRefreshTasks()
-                        sceneProgress.animateTo(1f, routeTween)
-                    } else {
-                        activeMode = RecentTasksController.MODE_LAUNCHER
-                        sceneProgress.animateTo(0f, routeTween)
-                    }
-                }
-            },
             sceneProgress = workspaceProgress,
         )
+
+        if (scrimAlpha > 0.001f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = scrimAlpha)),
+            )
+        }
 
         if (activeMode == RecentTasksController.MODE_RECENTS || p > 0.001f) {
             UnifiedRecentsOverlay(

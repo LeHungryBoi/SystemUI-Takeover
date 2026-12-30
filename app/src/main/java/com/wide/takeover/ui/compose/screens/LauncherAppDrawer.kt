@@ -1,11 +1,18 @@
 package com.wide.takeover.ui.compose.screens
 
 import android.graphics.Rect
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
@@ -33,14 +41,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -49,11 +62,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wide.takeover.ui.LaunchableAppEntry
 import com.wide.takeover.ui.TakeoverHomeUiState
 import com.wide.takeover.ui.compose.components.EdgeXIcons
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 @Composable
@@ -69,12 +84,83 @@ internal fun LauncherAppDrawer(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val closeThresholdPx = with(LocalDensity.current) { 50.dp.toPx() }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
+    var sheetOffsetPx by remember { mutableFloatStateOf(0f) }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    var dismissing by remember { mutableStateOf(false) }
+
+    fun dismissThresholdPx(): Float =
+        (sheetHeightPx * 0.22f).coerceAtLeast(with(density) { 96.dp.toPx() })
+
+    fun settleSheet(velocityY: Float) {
+        if (dismissing) return
+        val shouldDismiss = sheetOffsetPx > dismissThresholdPx() ||
+            velocityY > with(density) { 900.dp.toPx() }
+        scope.launch {
+            if (shouldDismiss) {
+                dismissing = true
+                animate(
+                    initialValue = sheetOffsetPx,
+                    targetValue = sheetHeightPx.coerceAtLeast(1f),
+                    animationSpec = tween(durationMillis = 180, easing = FastOutLinearInEasing),
+                ) { value, _ -> sheetOffsetPx = value }
+                onDismiss()
+            } else {
+                animate(
+                    initialValue = sheetOffsetPx,
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                ) { value, _ -> sheetOffsetPx = value }
+            }
+        }
+    }
+
+    // Launcher3/Lawnchair-style drawer dismissal: once the app grid is scrolled to the top,
+    // a downward drag anywhere on the sheet pulls the sheet down with the finger.
+    val drawerScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.Drag || dismissing) return Offset.Zero
+                if (available.y < 0f && sheetOffsetPx > 0f) {
+                    val previous = sheetOffsetPx
+                    sheetOffsetPx = (previous + available.y).coerceAtLeast(0f)
+                    return Offset(0f, sheetOffsetPx - previous)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.Drag || dismissing) return Offset.Zero
+                if (available.y <= 0f) return Offset.Zero
+                if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
+                    return Offset.Zero
+                }
+                val previous = sheetOffsetPx
+                val max = sheetHeightPx.coerceAtLeast(1f)
+                sheetOffsetPx = (previous + available.y).coerceIn(0f, max)
+                return Offset(0f, sheetOffsetPx - previous)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (!dismissing && (sheetOffsetPx > 0f || available.y > 0f)) {
+                    settleSheet(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+    val dragProgress = (sheetOffsetPx / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
     Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f))
+                .background(Color.Black.copy(alpha = 0.45f * (1f - dragProgress)))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -85,7 +171,11 @@ internal fun LauncherAppDrawer(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.90f),
+                .fillMaxHeight(0.90f)
+                .onGloballyPositioned { coordinates ->
+                    sheetHeightPx = coordinates.size.height.toFloat()
+                }
+                .graphicsLayer { translationY = sheetOffsetPx },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = Color(0xFF141B29),
         ) {
@@ -94,25 +184,33 @@ internal fun LauncherAppDrawer(
                     .fillMaxSize()
                     .navigationBarsPadding(),
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.28f)),
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .pointerInput(Unit) {
-                            var totalY = 0f
-                            detectVerticalDragGestures(
-                                onDragStart = { totalY = 0f },
-                                onVerticalDrag = { change, amount ->
-                                    totalY += amount
-                                    if (totalY > closeThresholdPx) {
-                                        change.consume()
-                                        onDismiss()
-                                    }
-                                },
-                                onDragEnd = { totalY = 0f },
-                                onDragCancel = { totalY = 0f },
-                            )
-                        },
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .draggable(
+                            state = rememberDraggableState { delta ->
+                                if (!dismissing) {
+                                    sheetOffsetPx = (sheetOffsetPx + delta)
+                                        .coerceIn(0f, sheetHeightPx.coerceAtLeast(1f))
+                                }
+                            },
+                            orientation = Orientation.Vertical,
+                            onDragStopped = { velocity -> settleSheet(velocity) },
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -189,13 +287,15 @@ internal fun LauncherAppDrawer(
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
+                        state = gridState,
                         userScrollEnabled = true,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
+                            .weight(1f)
+                            .nestedScroll(drawerScrollConnection),
                     ) {
                         items(visibleApps, key = { it.packageName }) { entry ->
                             DrawerAppTile(

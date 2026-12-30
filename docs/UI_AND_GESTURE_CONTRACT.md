@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | `app_transition_scale_rotate_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | App 开关过渡接管总开关 |
 | `app_transition_style` | `"default"` | 当前仅开放 `"default"` | `implemented` | 仅走 Default 外层图标壳分层引擎；旧 `iphone` / `windows_phone` / `classic` / `seamless_morph` 配置值由后端统一解析为 Default |
-| `app_transition_duration_ms` | `"380"` | `120`–`8000`（步进 20） | `implemented` | 过渡总时长（ms），上限 8000 便于慢放逐帧审视锚点与无跳变 |
+| `app_transition_duration_ms` | `"280"` | `120`–`8000`（步进 20） | `implemented` | 过渡总时长（ms），上限 8000 便于慢放逐帧审视锚点与无跳变；墨迹回收/侧边淡出等辅助时长按 `时长/380` 等比缩放 |
 | `app_transition_rotation_degrees` | `"45"` | 旧遗留键（界面不再展示） | `implemented` | Classic 已下线，当前 Default 路径忽略该键 |
 | `gestures_enabled` | `"true"` | `"true"` / `"false"` | `deprecated` | 旧版边缘手势拦截开关，已废弃：后端不再读取，仅为旧配置兼容保留，设置页不再展示 |
 | `haptic_feedback_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 手势触觉反馈 |
@@ -28,8 +28,8 @@
 | `long_swipe_back_action` | `"kill"` | `"kill"` / `"background"` | `implemented` | 达到长滑阈值后的动作：`kill` 移除前台非 Takeover 任务并 `forceStopPackage`（默认），`background` `moveTaskToBack` 退到后台（失败回退 Home） |
 | `recents_arrow_feedback_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 底部两段上滑的矢量箭头绘制与叠层变形反馈（Demo 与 Android 均已接入；关闭时不拦截底部） |
 | `recents_arrow_trigger_height_percent` | `"20"` | `10`–`45`（步进 1） | `implemented` | 第二段（回桌面）触发距离占屏高百分比；低于该距离的第一段上滑松手打开最近任务（Recents 前台时回桌面） |
-| `takeover_gesture_mode_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | TakeOver 手势接管**唯一**总开关：由悬浮球点按切换（设置页不再提供重复开关）；开启时拦截底部两段上滑与左右边缘手势并显示热区/阈值叠加层；关闭时不拦截任何手势、热区隐藏并交还原生手势 |
-| `gesture_mode_pill_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 手势接管悬浮球显隐（不改变当前接管状态）：青色电源图标为 ON、灰色为 OFF；点按切换接管模式（不切换桌面），长按拖动贴边或悬浮，停靠时竖拖沿边移动 |
+| `takeover_gesture_mode_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | TakeOver 手势接管**唯一**总开关：由常驻通知按钮切换（设置页不再提供重复开关）；开启时拦截底部两段上滑与左右边缘手势并显示热区/阈值叠加层；关闭时不拦截任何手势、热区隐藏并交还原生手势 |
+| `gesture_mode_pill_enabled` | `"true"` | `"true"` / `"false"` | `implemented` | 手势接管常驻通知显隐（不改变当前接管状态）：通知显示「已开启/已关闭」并提供「关闭/开启手势接管」按钮，点按由 `GestureModeToggleReceiver` 切换模式 |
 | `recents_grid_columns` | `"2"` | `"2"` / `"3"` | `contract` | 网格最近任务列数（默认 2 列） |
 | `recents_shape_morph_to_card` | `"true"` | `"true"` / `"false"` | `contract` | 松手后窗口外轮廓连续缩进网格卡片（而非整窗淡出） |
 | `recents_show_app_labels` | `"true"` | `"true"` / `"false"` | `contract` | 卡片顶部显示图标和应用名称 |

@@ -80,7 +80,7 @@ object GestureManager {
     }
     private val debugOverlayController = DebugOverlayController(
         config = object : DebugOverlayController.ConfigAccess {
-            override fun isGesturesEnabled(): Boolean = gestureModePillController.isTakeoverModeEnabled()
+            override fun isGesturesEnabled(): Boolean = gestureModeNotificationController.isTakeoverModeEnabled()
             override fun isZoneEnabled(zone: String): Boolean = configRepository.isZoneEnabled(zone)
             override fun isDebugEnabled(): Boolean = configRepository.get(AppConfig.DEBUG_MATRIX) == "true"
             override fun getZoneThicknessDp(zone: String): Int {
@@ -100,8 +100,8 @@ object GestureManager {
             log = ::log,
         )
     }
-    private val gestureModePillController by lazy {
-        GestureModePillController(
+    private val gestureModeNotificationController by lazy {
+        GestureModeNotificationController(
             resolveConfig = { key, def -> configRepository.get(key, def) },
             reloadConfig = { configRepository.reloadAsync() },
             onModeChanged = { enabled, userInitiated ->
@@ -451,7 +451,7 @@ object GestureManager {
                 FlashlightManager.initialize(context, mainHandler())
                 configRepository.reloadAsync(::refreshDebugOverlay)
                 TakeoverHomeBridgeClient.bind(context, ::log)
-                gestureModePillController.start(context)
+                gestureModeNotificationController.start()
             }
             actionDispatcher.bindShellService(context)
         }
@@ -558,7 +558,7 @@ object GestureManager {
                             configRepository.invalidate()
                             configRepository.reloadAsync(::refreshDebugOverlay)
                         }
-                        gestureModePillController.onConfigChanged()
+                        gestureModeNotificationController.onConfigChanged()
                         PremiumPluginLoader.retryChallengeIfNeeded(ctx)
                     }
                     HookConfigSnapshot.ACTION_EXECUTE_ACTION -> {
@@ -717,8 +717,7 @@ object GestureManager {
      */
     fun handleMotionEvent(event: MotionEvent, context: Context): Boolean {
         ensureSystemServerInitialized(context, initializeKeys = false)
-        gestureModePillController.start(context)
-        if (gestureModePillController.shouldPassThroughTouch(event)) return false
+        gestureModeNotificationController.start()
 
         if (GameModeManager.isActive) return false
 
@@ -735,7 +734,7 @@ object GestureManager {
             }
         }
 
-        if (!gestureModePillController.isTakeoverModeEnabled()) return false
+        if (!gestureModeNotificationController.isTakeoverModeEnabled()) return false
         if (inkGestureController.handle(event, context)) return true
         return gestureDetector.handle(event, context)
     }

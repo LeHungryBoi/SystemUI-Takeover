@@ -209,6 +209,10 @@
         </receiver>
 
         <receiver
+            android:name=".service.GestureModeToggleReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.UpdateCheckReceiver"
             android:exported="false">
             <intent-filter>

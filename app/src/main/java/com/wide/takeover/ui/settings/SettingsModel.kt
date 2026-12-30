@@ -72,8 +72,8 @@ object SettingsSchema {
         SettingSpec(
             key = AppConfig.GESTURE_MODE_PILL_ENABLED,
             section = SettingSection.GESTURES,
-            title = "手势接管悬浮球",
-            desc = "显示可点击切换接管状态的悬浮球（点按开关，长按拖动，竖向拖动沿边移动）",
+            title = "手势接管常驻通知",
+            desc = "在通知栏显示可切换手势接管状态的常驻通知（点按通知按钮开启/关闭接管）",
             type = SettingType.SWITCH,
             defaultValue = "true",
             backendImplemented = true,

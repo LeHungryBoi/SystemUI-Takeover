@@ -151,15 +151,15 @@ internal class InkGestureController(
                 mainHandler().post {
                     when (release.outcome) {
                         InkGestureLogic.SideOutcome.BACK -> {
-                            runCatching { overlay.fadeSide(ink, 130L) }
+                            runCatching { overlay.fadeSide(ink, scaledDurationMs(130L)) }
                             dispatchAction("back", context)
                         }
                         InkGestureLogic.SideOutcome.KILL -> {
-                            runCatching { overlay.fadeSide(ink, 220L) }
+                            runCatching { overlay.fadeSide(ink, scaledDurationMs(220L)) }
                             executor.execute { runCatching { killTargetTask(context) }.onFailure { log("[Ink] kill failed: ${it.message}") } }
                         }
                         InkGestureLogic.SideOutcome.BACKGROUND -> {
-                            runCatching { overlay.fadeSide(ink, 200L) }
+                            runCatching { overlay.fadeSide(ink, scaledDurationMs(200L)) }
                             executor.execute { runCatching { backgroundTargetTask(context) }.onFailure { log("[Ink] background failed: ${it.message}") } }
                         }
                         InkGestureLogic.SideOutcome.NONE -> overlay.hide()
@@ -180,17 +180,15 @@ internal class InkGestureController(
         log("[Ink] bottom release outcome=${release.outcome} drag=${release.dragPx.toInt()} th=${release.maxDragPx.toInt()} isRecents=$isRecents")
         when (release.outcome) {
             InkGestureLogic.BottomOutcome.HOME -> {
-                overlay.retractBottom(ink, durationMs = 175L) {
+                overlay.retractBottom(ink, durationMs = scaledDurationMs(175L)) {
                     dispatchAction("home", context)
                 }
             }
             InkGestureLogic.BottomOutcome.RECENTS -> {
-                val durationMs = resolveConfig(
-                    AppConfig.APP_TRANSITION_DURATION_MS,
-                    AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
-                ).toLongOrNull()?.coerceIn(120L, 8000L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
+                val durationMs = transitionDurationMs()
                 overlay.flyBottomToCard(
                     startInk = ink,
+                    growMs = scaledDurationMs(140L),
                     flightMs = durationMs,
                     resolveTargetPoint = {
                         resolveTargetCardIconPoint(context, cfg)
@@ -203,6 +201,17 @@ internal class InkGestureController(
             }
         }
     }
+
+    private fun transitionDurationMs(): Long =
+        resolveConfig(
+            AppConfig.APP_TRANSITION_DURATION_MS,
+            AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
+        ).toLongOrNull()?.coerceIn(120L, 8000L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
+
+    /** Ink timings scale proportionally with the configured app transition duration. */
+    private fun scaledDurationMs(baseMs: Long): Long =
+        (baseMs * transitionDurationMs() / AppConfig.APP_TRANSITION_DURATION_BASE_MS.toFloat())
+            .toLong().coerceAtLeast(30L)
 
     private fun resolveTargetCardIconPoint(context: Context, cfg: InkGestureLogic.Config): Pair<Float, Float> {
         val taskId = TransitionOriginRegistry.getAppToRecentsTaskId()

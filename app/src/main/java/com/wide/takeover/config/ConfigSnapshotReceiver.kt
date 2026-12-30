@@ -3,6 +3,7 @@ package com.wide.takeover.config
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.wide.takeover.service.GestureModeNotificationManager
 import com.wide.takeover.service.UpdateCheckJobService
 import com.wide.takeover.utils.UpdateNotificationManager
 
@@ -12,11 +13,13 @@ class ConfigSnapshotReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED -> {
                 TakeoverBootstrap.ensureBootstrapped(context)
                 context.broadcastFullConfigSnapshot()
+                GestureModeNotificationManager.sync(context)
                 UpdateCheckJobService.syncSchedule(context)
             }
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 TakeoverBootstrap.ensureBootstrapped(context)
                 context.broadcastFullConfigSnapshot()
+                GestureModeNotificationManager.sync(context)
                 UpdateCheckJobService.syncSchedule(context)
                 UpdateNotificationManager.cancelStaleAppNotification(context)
             }

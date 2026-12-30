@@ -78,12 +78,10 @@ fun TakeoverHomeScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val transitionDurationMs = remember {
-        context.getConfigString(
-            AppConfig.APP_TRANSITION_DURATION_MS,
-            AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
-        ).toLongOrNull()?.coerceIn(120L, 8000L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
-    }
+    val transitionDurationMs = context.getConfigString(
+        AppConfig.APP_TRANSITION_DURATION_MS,
+        AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS.toString(),
+    ).toLongOrNull()?.coerceIn(120L, 8000L) ?: AppConfig.APP_TRANSITION_DURATION_DEFAULT_MS
     val routeTween = remember(transitionDurationMs) {
         tween<Float>(durationMillis = transitionDurationMs.toInt(), easing = LinearEasing)
     }
@@ -142,10 +140,7 @@ fun TakeoverHomeScreen(
         } else {
             onReportHomeMode(RecentTasksController.MODE_LAUNCHER)
             sceneProgress.animateTo(0f, routeTween)
-            val homeIdx = state.homePageIndex.coerceIn(0, (state.workspacePages.size - 1).coerceAtLeast(0))
-            if (pagerState.currentPage != homeIdx) {
-                pagerState.animateScrollToPage(homeIdx, animationSpec = tween(320))
-            }
+            // Keep the launcher page the user was on when returning from an app.
         }
     }
 
@@ -192,7 +187,7 @@ fun TakeoverHomeScreen(
                 scope.launch {
                     pagerState.animateScrollToPage(
                         page = state.homePageIndex.coerceIn(0, (state.workspacePages.size - 1).coerceAtLeast(0)),
-                        animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+                        animationSpec = tween(durationMillis = transitionDurationMs.toInt(), easing = LinearEasing),
                     )
                 }
             }

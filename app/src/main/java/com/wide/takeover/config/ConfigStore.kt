@@ -104,6 +104,11 @@ fun Context.syncRuntimeEnableFlagsFromConfiguredActions(): Boolean {
 private fun Context.notifyConfigChanged(changedValues: Map<String, String>) {
     HookConfigSnapshot.writeFromPreferences(this)
     sendConfigBroadcast(changedValues, fullSnapshot = false)
+    if (changedValues.containsKey(AppConfig.TAKEOVER_GESTURE_MODE_ENABLED) ||
+        changedValues.containsKey(AppConfig.GESTURE_MODE_PILL_ENABLED)
+    ) {
+        com.wide.takeover.service.GestureModeNotificationManager.sync(this)
+    }
 }
 
 private fun Context.runtimeValuesAfterChange(changedValues: Map<String, String>): Map<String, String> {

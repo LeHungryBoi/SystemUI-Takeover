@@ -1,6 +1,6 @@
 # 过渡与手势设计契约（No Pop-in / 精确锚点）
 
-本文定义过渡动画与手势路由的硬性规则。当前已在 `demo/` Web 原型完整实现并通过逐帧浏览器验证；Android 端已接入 Default 开启壳、关闭慢内缩（默认 0.85）、Launcher/App ↔ Recents 四方向空间连续编排和 2×3 网格，以及底部二段上滑识别器、纯矢量手势墨迹箭头和边缘长滑（Back / kill / background），均在 API 36 模拟器（`takeover_api36`）经真实触摸注入验证。Android 侧边未达长滑阈值的松手派发系统 `back`（侧边轻点/竖向滚动透传底层应用，显式绑定非 Back 的侧边动作优先）。以上二段/边缘接管受 `takeover_gesture_mode_enabled` 门控：由屏幕边缘悬浮球点按切换（ON 青色 / OFF 灰色，不切换桌面），ON 时 `GestureZoneOverlayController` 显示侧边热区、底部热区与二段阈值线，OFF 时全部隐藏并交还原生手势。桌面本身为 Demo 风 4 列正常桌面（上滑打开 App Drawer，不再上滑进 Recents），页数与壁纸校准解耦。
+本文定义过渡动画与手势路由的硬性规则。当前已在 `demo/` Web 原型完整实现并通过逐帧浏览器验证；Android 端已接入 Default 开启壳、关闭慢内缩（默认 0.85）、Launcher/App ↔ Recents 四方向空间连续编排和 2×3 网格，以及底部二段上滑识别器、纯矢量手势墨迹箭头和边缘长滑（Back / kill / background），均在 API 36 模拟器（`takeover_api36`）经真实触摸注入验证。Android 侧边未达长滑阈值的松手派发系统 `back`（侧边轻点/竖向滚动透传底层应用，显式绑定非 Back 的侧边动作优先）。以上二段/边缘接管受 `takeover_gesture_mode_enabled` 门控：由常驻通知按钮切换（不切换桌面），ON 时 `GestureZoneOverlayController` 显示侧边热区、底部热区与二段阈值线，OFF 时全部隐藏并交还原生手势。桌面本身为 Demo 风 4 列正常桌面（上滑打开 App Drawer，不再上滑进 Recents），页数与壁纸校准解耦。
 
 ## 1. 禁止 Pop-in（总铁律）
 
@@ -26,7 +26,7 @@
   - `seek(id, p)`（`p ∈ [0,1]` 同步画到精确进度并暂停）、`play(id?, p?)`、`pause()`、`toggle()`、`step(±0.01)`、`state()`。
 - **Back 箭头方向**：普通返回 Back 的边缘箭头必须指向**手指滑动方向**（左边缘向内拖 → 箭头朝右 `>`，右边缘向内拖 → 箭头朝左 `<`），禁止指向回屏幕边缘。过阈值 `kill` 变 X 火花，`background` 变同向双层箭头 `»` / `«`。
 
-- `app_transition_duration_ms`：范围 **120–8000 ms**（默认 380 ms，步进 20），Web 设置与 Android 设置/后端 clamp（`120L..8000L`）一致。所有开关壳、卡片展开、Recents 四方向动画均使用此时长；`0.3× 慢动作` 可叠加。桌面横滑翻页吸附用固定 320 ms（只乘慢动作倍率，不受 8 秒设置拖累）。
+- `app_transition_duration_ms`：范围 **120–8000 ms**（默认 280 ms，步进 20），Web 设置与 Android 设置/后端 clamp（`120L..8000L`）一致。所有开关壳、卡片展开、Recents 四方向动画与墨迹回收/侧边淡出等辅助时长均按此时长等比缩放（基准 380 ms）；返回桌面保留离开时所在页，不重置到默认页。
 
 ## 4. Launcher / App ↔ Recents 四方向连续动画
 

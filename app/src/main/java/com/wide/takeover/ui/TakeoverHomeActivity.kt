@@ -87,6 +87,7 @@ class TakeoverHomeActivity : ComponentActivity() {
 
         viewModel.initialize(this, intent)
         emitModeFromIntent(intent)
+        com.wide.takeover.service.GestureModeNotificationManager.sync(this)
 
         setContent {
             val accent = EdgeXAccent.fromId(getConfigString(AppConfig.UI_ACCENT, EdgeXAccent.Default.id))

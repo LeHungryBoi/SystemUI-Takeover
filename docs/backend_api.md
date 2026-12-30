@@ -13,9 +13,9 @@ Preferences are stored as strings in `SharedPreferences("config")` and synchroni
 | `bottom_swipe_up_label` | Localized `@string/action_dummy_takeover` | UI-only display label (excluded from hook snapshot) |
 | `app_transition_scale_rotate_enabled` | `"true"` by default | Enables `AppTransitionHook` and unified interactive scrub transitions |
 | `app_transition_rotation_degrees` | `"45"` (`0`–`720`) | Peak rotation angle (degrees) for App Open (`-angle -> 0`) and App Close (`0 -> +angle`) |
-| `app_transition_duration_ms` | `"380"` (`120`–`8000`) | Duration in ms for `Choreographer`-driven `SurfaceControl.Transaction` app shell / card morph and Compose Recents route animation |
+| `app_transition_duration_ms` | `"280"` (`120`–`8000`) | Duration in ms for `Choreographer`-driven `SurfaceControl.Transaction` app shell / card morph and Compose Recents route animation; ink fade/retract timings scale proportionally (reference 380 ms) |
 | `app_close_inner_scale` | `"0.85"` (`0.5`–`1.0`) | Default close inner app slow-zoom end scale (`AppTransitionPolicy.resolveCloseInnerScale`, `AppShellMorph.DEFAULT_CLOSE_INNER_END_SCALE`); backend-only key, settings UI unchanged |
-| `launcher_home_page_index` | `"1"` (0-indexed; Page 2 default) | Default home page scrolled to by `TakeoverHomeActivity` and Home actions |
+| `launcher_home_page_index` | `"1"` (0-indexed; Page 2 default) | Initial launcher page and Back target; returning from an app keeps the current page |
 
 ## Action Identifier: `dummy_takeover`
 

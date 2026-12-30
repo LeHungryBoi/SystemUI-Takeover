@@ -44,7 +44,7 @@
             title: "过渡时长",
             desc: "外层壳与交叉淡化总时长（可调至 8 秒逐帧审视锚点与无跳变）",
             type: "slider",
-            default: 380,
+            default: 280,
             min: 120,
             max: 8000,
             step: 20,

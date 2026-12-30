@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
         syncRuntimeEnableFlagsFromConfiguredActions()
         ModuleActivationState.requestRefresh(this)
         broadcastFullConfigSnapshot()
+        com.wide.takeover.service.GestureModeNotificationManager.sync(this)
         FreezerBootstrap.ensureMigrated(this)
         UpdateCheckJobService.syncSchedule(this)
         UpdateNotificationManager.cancelStaleAppNotification(this)

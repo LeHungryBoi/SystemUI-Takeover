@@ -151,6 +151,18 @@ class TakeoverHomeActivity : ComponentActivity() {
                     onReportFirstRecentsCardBounds = { rect -> viewModel.reportFirstRecentsCardBounds(rect) },
                     onReportCardPreviewBounds = { taskId, rect -> viewModel.reportRecentsCardPreviewBounds(taskId, rect) },
                     onReportHomeMode = { mode -> viewModel.reportHomeMode(mode) },
+                    onMoveWorkspaceItem = { fromPage, fromIndex, toPage, toIndex ->
+                        viewModel.moveWorkspaceItem(this@TakeoverHomeActivity, fromPage, fromIndex, toPage, toIndex)
+                    },
+                    onMoveDockItem = { fromIndex, toIndex ->
+                        viewModel.moveDockItem(this@TakeoverHomeActivity, fromIndex, toIndex)
+                    },
+                    onMoveItemToDock = { fromPage, fromIndex, toDockIndex ->
+                        viewModel.moveItemToDock(this@TakeoverHomeActivity, fromPage, fromIndex, toDockIndex)
+                    },
+                    onMoveDockItemToPage = { fromDockIndex, toPage, toIndex ->
+                        viewModel.moveDockItemToPage(this@TakeoverHomeActivity, fromDockIndex, toPage, toIndex)
+                    },
                 )
             }
         }

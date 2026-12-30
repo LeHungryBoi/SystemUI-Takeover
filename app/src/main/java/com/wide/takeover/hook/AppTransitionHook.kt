@@ -192,10 +192,19 @@ internal object AppTransitionHook {
             ?: Triple(AppTransitionPolicy.ACTIVITY_TYPE_UNDEFINED, "", "")
         val participants = extractParticipants(transitionObj)
 
+        val peekTaskIds = participants.map { it.taskId }.filter { it >= 0 }.toMutableSet()
+        startTaskObj?.let { task -> extractInt(task, "mTaskId", "mTaskId", -1).takeIf { it >= 0 } }?.let(peekTaskIds::add)
+        val peekPkgs = participants.map { it.packageName }.filter { it.isNotBlank() }.toMutableSet()
+        if (startPkg.isNotBlank()) peekPkgs.add(startPkg)
+        val peekOrigin = TransitionOriginRegistry.peekPendingOriginForCandidates(peekTaskIds, peekPkgs)
+        val pendingCardOrigin = peekOrigin?.takeIf { it.kind == TransitionOriginRegistry.OriginKind.RECENTS_CARD }
+
         val shouldIntercept = AppTransitionPolicy.shouldAttachRemoteTransition(
             transitionType = transitionType,
             hasDisplayChange = displayChangeObj != null,
-            isRecentsTransition = isRecents,
+            // A tracked Recents-card switch must always be intercepted, even when the platform flags
+            // the recents-originated transition.
+            isRecentsTransition = isRecents && pendingCardOrigin == null,
             isKeyguardTransition = isKeyguard,
             hasStartTask = startTaskObj != null,
             startTaskActivityType = startActivityType,
@@ -205,21 +214,27 @@ internal object AppTransitionHook {
         )
         if (!shouldIntercept) return
 
-        val candidateTaskIds = participants.map { it.taskId }.filter { it >= 0 }.toMutableSet()
-        startTaskObj?.let { task -> extractInt(task, "mTaskId", "mTaskId", -1).takeIf { it >= 0 } }?.let(candidateTaskIds::add)
-        val candidatePkgs = participants.map { it.packageName }.filter { it.isNotBlank() }.toMutableSet()
-        if (startPkg.isNotBlank()) candidatePkgs.add(startPkg)
+        val candidateTaskIds = peekTaskIds
+        val candidatePkgs = peekPkgs
 
         // Bind origin hints at request time so multi-second WM handoff delays never lose the origin rect.
+        // Only peek here: the registry entry is consumed when the remote animation actually starts,
+        // because a superseded request must not swallow the hint for the real transition.
         val isHomeOpenRequest = startActivityType == AppTransitionPolicy.ACTIVITY_TYPE_HOME ||
             candidatePkgs.contains(BuildConfig.APPLICATION_ID)
         val appToRecentsHint = if (isHomeOpenRequest) {
-            TransitionOriginRegistry.consumePendingAppToRecents()
+            TransitionOriginRegistry.peekPendingAppToRecents()
         } else {
             null
         }
-        val originHint = TransitionOriginRegistry.consumePendingOriginForCandidates(candidateTaskIds, candidatePkgs)
+        val originHint = peekOrigin
         val hint = RemoteRouteHint(appToRecents = appToRecentsHint, pendingOrigin = originHint)
+        XposedBridge.log(
+            "$TAG: AppTransitionHook request transcript type=$transitionType recents=$isRecents " +
+                "homeOpen=$isHomeOpenRequest startTask=$startTaskObj startType=$startActivityType startPkg='$startPkg' " +
+                "candidates=$candidateTaskIds pkgs=$candidatePkgs appToRecents=${appToRecentsHint != null} " +
+                "origin=${originHint?.kind} task=${originHint?.taskId} bounds=${originHint?.bounds}",
+        )
 
         val remote = runCatching { buildRemoteTransition(classLoader, hint) }
             .onFailure { t ->
@@ -477,19 +492,28 @@ internal object AppTransitionHook {
                 plan.kind == AppTransitionPolicy.TransitionKind.SWITCH_APP
         // Retain whether this is a launcher-icon origin even if the launcher clears its
         // live bounds immediately after dismissing the drawer to launch the app.
-        val pendingOrigin = hint.pendingOrigin?.takeIf { transitionIsOpening || it.kind == TransitionOriginRegistry.OriginKind.RECENTS_CARD }
+        val hintOrigin = hint.pendingOrigin?.takeIf { transitionIsOpening || it.kind == TransitionOriginRegistry.OriginKind.RECENTS_CARD }
+        val pendingOrigin = hintOrigin
             ?: if (transitionIsOpening) {
                 TransitionOriginRegistry.consumePendingOriginDetails(primary.packageName, primary.taskId)
             } else {
                 null
             }
+        if (hintOrigin != null) TransitionOriginRegistry.consumePendingOriginIfSame(hintOrigin)
         val cardSwitchOrigin = pendingOrigin?.takeIf {
             it.kind == TransitionOriginRegistry.OriginKind.RECENTS_CARD &&
                 (transitionIsOpening || targets.values.any { t -> t.taskId == it.taskId })
         }
 
         // App -> Recents: match the recorded foreground app task among closing standard task leashes.
-        val pendingRecentsEntry = hint.appToRecents
+        val hintRecentsEntry = hint.appToRecents?.also { TransitionOriginRegistry.clearPendingAppToRecents() }
+        val pendingRecentsEntry = hintRecentsEntry
+            ?: TransitionOriginRegistry.peekPendingAppToRecents()?.takeIf { entry ->
+                targets.values.any {
+                    it.taskId == entry.taskId ||
+                        (it.packageName == entry.packageName && it.packageName != BuildConfig.APPLICATION_ID)
+                }
+            }?.also { TransitionOriginRegistry.clearPendingAppToRecents() }
         val appToRecentsTarget: LeashTarget? = if (pendingRecentsEntry != null) {
             targets.values.firstOrNull { it.taskId == pendingRecentsEntry.taskId }
                 ?: targets.values.firstOrNull {
@@ -505,7 +529,6 @@ internal object AppTransitionHook {
             transitionIsOpening -> "DEFAULT_OPEN"
             else -> "DEFAULT_CLOSE"
         }
-        XposedBridge.log("$TAG: AppTransitionHook route=$routeLabel primary=${primary.packageName} task=${primary.taskId} plan=${plan.kind} duration=$durationMs")
         val anchorBounds = when (plan.kind) {
             AppTransitionPolicy.TransitionKind.OPEN_APP,
             AppTransitionPolicy.TransitionKind.SWITCH_APP ->
@@ -514,6 +537,13 @@ internal object AppTransitionHook {
                 TransitionOriginRegistry.getIconBounds(primary.packageName)
             AppTransitionPolicy.TransitionKind.IGNORE -> null
         }
+        val realAnchor = anchorBounds?.takeUnless { it.isEmpty }
+        XposedBridge.log(
+            "$TAG: AppTransitionHook route=$routeLabel primary=${primary.packageName} task=${primary.taskId} " +
+                "plan=${plan.kind} duration=$durationMs origin=${pendingOrigin?.kind}:${pendingOrigin?.taskId}:" +
+                "${pendingOrigin?.bounds} cardOrigin=${cardSwitchOrigin?.bounds} " +
+                "anchor=${realAnchor ?: "fallback"} hasHint=${hint.pendingOrigin != null}",
+        )
         val hasLauncherIconOrigin =
             (pendingOrigin?.taskId == null && pendingOrigin?.packageName == primary.packageName) ||
                 (anchorBounds != null && TransitionOriginRegistry.getIconBounds(primary.packageName) == anchorBounds)
@@ -546,7 +576,8 @@ internal object AppTransitionHook {
                         )
                         cardUnderlay = secondary?.takeIf { it.leash !== appToRecentsTarget.leash }
                             ?: targets.values.firstOrNull {
-                                it.packageName == BuildConfig.APPLICATION_ID && it.leash !== appToRecentsTarget.leash
+                                (it.packageName == BuildConfig.APPLICATION_ID || it.isHome) &&
+                                    it.leash !== appToRecentsTarget.leash
                             }
                         cardEngine = AppCardTransitionEngine.create(
                             toCard = true,
@@ -556,6 +587,8 @@ internal object AppTransitionHook {
                             targetTaskId = appToRecentsTarget.taskId,
                             screenCornerRadiusPx = resolveScreenCornerRadiusPx(resolveSystemContext(), appBounds),
                             cardCornerRadiusPx = cardCornerPx,
+                            parentOffsetX = appToRecentsTarget.parentOffsetX,
+                            parentOffsetY = appToRecentsTarget.parentOffsetY,
                             txSetMatrix = reflection.txSetMatrix,
                             txSetCornerRadius = reflection.txSetCornerRadius,
                         )
@@ -563,7 +596,8 @@ internal object AppTransitionHook {
                     cardSwitchOrigin != null -> {
                         cardUnderlay = secondary?.takeIf { it.leash !== primary.leash }
                             ?: targets.values.firstOrNull {
-                                it.packageName == BuildConfig.APPLICATION_ID && it.leash !== primary.leash
+                                (it.packageName == BuildConfig.APPLICATION_ID || it.isHome) &&
+                                    it.leash !== primary.leash
                             }
                         cardEngine = AppCardTransitionEngine.create(
                             toCard = false,
@@ -573,6 +607,8 @@ internal object AppTransitionHook {
                             targetTaskId = primary.taskId,
                             screenCornerRadiusPx = resolveScreenCornerRadiusPx(resolveSystemContext(), fullBounds),
                             cardCornerRadiusPx = cardCornerPx,
+                            parentOffsetX = primary.parentOffsetX,
+                            parentOffsetY = primary.parentOffsetY,
                             txSetMatrix = reflection.txSetMatrix,
                             txSetCornerRadius = reflection.txSetCornerRadius,
                         )
@@ -609,6 +645,14 @@ internal object AppTransitionHook {
                     }
                 }
 
+                XposedBridge.log(
+                    "$TAG: AppTransitionHook engine route=$routeLabel primary=${primary.packageName} task=${primary.taskId} " +
+                        "cardEngine=${cardEngine != null} shellEngine=${shellEngine != null} " +
+                        "underlay=${cardUnderlay?.packageName}/${cardUnderlay?.taskId} " +
+                        "cardBounds=${cardSwitchOrigin?.bounds} anchor=${realAnchor ?: "fallback"} " +
+                        "parentOffset=(${primary.parentOffsetX},${primary.parentOffsetY}) " +
+                        "taskSize=${primary.bounds.width()}x${primary.bounds.height()}",
+                )
                 val activeShell = if (cardEngine == null) shellEngine else null
                 if (cardEngine == null && activeShell == null && transitionStyle != AppTransitionPolicy.TransitionStyle.CLASSIC) {
                     val systemContext = if (hasLauncherIconOrigin) resolveSystemContext() else null

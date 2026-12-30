@@ -42,10 +42,12 @@
 
 | 当前场景 | 手势 | 结果（必须带上述对应动画） |
 |---|---|---|
-| App 内 | 底部短上滑（12px ≤ 位移 < 二段阈值）或短点底部横条 | Default 壳收拢回 Home（走图标锚点规则） |
-| App 内 | 底部二段长上滑（≥ `recents_arrow_trigger_height_percent`，绿箭叠翼） | App → Recent：窗口缩进对应卡片，箭头束收束飞向卡片图标 |
-| 桌面（Launcher） | 底部短上滑 → 第一段回桌面提示（已在桌面）；二段绿箭长滑 → Launcher → Recent | 有空间动画地进入最近任务 |
+| App 内 | 底部短上滑（12px ≤ 位移 < 二段阈值） | App → Recent：窗口缩进对应卡片，箭头束收束飞向卡片图标 |
+| App 内 | 底部短点底部横条 | Default 壳收拢回 Home（走图标锚点规则） |
+| App 内 | 底部二段长上滑（≥ `recents_arrow_trigger_height_percent`，绿箭叠翼） | 收墨后回 Home（Default 壳收拢动画） |
+| 桌面（Launcher） | 底部短上滑 → Launcher → Recent；二段绿箭长滑 → 收墨后回桌面（已在桌面） | 有空间动画地进入最近任务 |
 | **Recents 内** | **底部短上滑、二段绿箭长滑、短点底部横条** | **全部关闭最近任务回桌面（Recent → Launcher 动画）**，不重复进入 Recents |
+| **桌面（Launcher）** | 左右边缘普通 Back 侧滑 | 无操作（绝不打开最近任务；旧的侧边 `custom_recents` 等绑定额外失效） |
 | **Recents 内** | **左右边缘普通 Back 侧滑（未达长滑阈值）** | **拉回桌面（Recent → Launcher 动画）** |
 | App 内 | 左右边缘普通 Back 侧滑（未达 `long_swipe_back_threshold_percent`） | 返回上一个打开的应用（backStack 弹出，无历史则关回桌面） |
 | 任意场景 | 左右边缘长滑达到阈值 | 执行 `long_swipe_back_action`（`kill` 移除任务并收束消隐，`background` 退后台），一次只触发一次 |

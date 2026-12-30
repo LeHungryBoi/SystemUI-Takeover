@@ -389,7 +389,7 @@
             const wasHome = scene.state.mode === "home";
             const my = nextToken();
             await retractInkThen(my, 175, () => closeToHome());
-            if (wasHome && isCurrent(my)) scene.toast("已在桌面（第一段上滑）");
+            if (wasHome && isCurrent(my)) scene.toast("已在桌面（上滑回桌面）");
         }
 
         async function commitBottomInRecents() {
@@ -420,12 +420,12 @@
                 tl.prepare();
                 const ok = await playTimeline(tl, my);
                 ink.resetBottom();
-                if (ok) scene.toast("第二段上滑：App 窗口连续缩进最近任务卡片");
+                if (ok) scene.toast("上滑进入最近任务：App 窗口连续缩进最近任务卡片");
             } else {
                 tlPrepareInkFade(inkStart, showInk, my);
                 const ok = await runBuiltTimeline(builders.homeToRecents({ resetStage: false }), my);
                 ink.resetBottom();
-                if (ok) scene.toast("第二段上滑：桌面退后进最近任务");
+                if (ok) scene.toast("上滑进入最近任务：桌面退后进最近任务");
             }
         }
 

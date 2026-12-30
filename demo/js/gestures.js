@@ -107,10 +107,12 @@
                     if (up < 12) {
                         if (inkOn) animator.cancelArrow();
                     } else if (up >= recentsPx) {
-                        animator.commitArrowToRecents();
-                    } else {
+                        // 第二段长上滑：收墨回桌面
                         if (inkOn) animator.commitInkToHome();
                         else animator.closeToHome();
+                    } else {
+                        // 第一段短上滑：进入最近任务
+                        animator.commitArrowToRecents();
                     }
                 } else if (Math.hypot(pt.x - g.sx, up) < 12 && scene.state.mode === "app") {
                     // 短点底部横条：关 App 回桌面

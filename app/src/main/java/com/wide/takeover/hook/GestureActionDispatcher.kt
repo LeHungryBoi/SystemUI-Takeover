@@ -204,10 +204,12 @@ internal class GestureActionDispatcher(
 
         when {
             action == "back" -> {
-                if (RecentTasksController.isForegroundRecents(context)) {
-                    RecentTasksController.returnToLauncher(context, log)
-                } else {
-                    GlobalActionHelper.performGlobalAction(context, GlobalActionHelper.GLOBAL_ACTION_BACK)
+                when {
+                    RecentTasksController.isForegroundRecents(context) ->
+                        RecentTasksController.returnToLauncher(context, log)
+                    // Demo contract: Back on the desktop (Launcher mode) is a no-op. Never open Recents.
+                    RecentTasksController.isForegroundHome(context) -> Unit
+                    else -> GlobalActionHelper.performGlobalAction(context, GlobalActionHelper.GLOBAL_ACTION_BACK)
                 }
             }
             action == "home" -> {

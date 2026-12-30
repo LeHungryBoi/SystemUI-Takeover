@@ -163,7 +163,9 @@ object InkGestureLogic {
         fun releaseBottom(isForegroundRecents: Boolean, cfg: Config): BottomRelease {
             val drag = bottomDragPx
             val stage2 = drag >= cfg.maxBottomDragPx
-            val outcome = if (stage2 && !isForegroundRecents) BottomOutcome.RECENTS else BottomOutcome.HOME
+            // Short bottom swipe up enters Recents; dragging past the stage-2 threshold returns Home
+            // (iOS-style). While Recents is already foreground, any bottom release returns Home.
+            val outcome = if (!stage2 && !isForegroundRecents) BottomOutcome.RECENTS else BottomOutcome.HOME
             return BottomRelease(outcome, drag, cfg.maxBottomDragPx, stage2)
         }
 

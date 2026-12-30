@@ -71,6 +71,10 @@ fun TakeoverHomeScreen(
     onReportFirstRecentsCardBounds: (Rect?) -> Unit,
     onReportCardPreviewBounds: (Int, Rect) -> Unit = { _, _ -> },
     onReportHomeMode: (Int) -> Unit = {},
+    onMoveWorkspaceItem: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
+    onMoveDockItem: (Int, Int) -> Unit = { _, _ -> },
+    onMoveItemToDock: (Int, Int, Int) -> Unit = { _, _, _ -> },
+    onMoveDockItemToPage: (Int, Int, Int) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -252,6 +256,10 @@ fun TakeoverHomeScreen(
             onPinApp = onPinApp,
             onClearIconBounds = onClearIconBounds,
             onReportIconBounds = onReportIconBounds,
+            onMoveWorkspaceItem = onMoveWorkspaceItem,
+            onMoveDockItem = onMoveDockItem,
+            onMoveItemToDock = onMoveItemToDock,
+            onMoveDockItemToPage = onMoveDockItemToPage,
             sceneProgress = workspaceProgress,
         )
 
@@ -270,17 +278,23 @@ fun TakeoverHomeScreen(
                     if (exitCardId != null) return@UnifiedRecentsOverlay
                     cardExitTaskId = task.taskId
                     activeRoute = RecentsMotion.ROUTE_RECENTS_TO_APP
+                    // The home scene underneath unwinds to the Launcher workspace during the card
+                    // expansion, so the foreground home mode is Launcher from this moment on.
+                    onReportHomeMode(RecentTasksController.MODE_LAUNCHER)
                     scope.launch {
                         sceneProgress.animateTo(0f, routeTween)
                         if (cardExitTaskId == task.taskId && sceneProgress.value < 0.01f) {
                             cardExitTaskId = null
                             activeRoute = RecentsMotion.ROUTE_NONE
+                            activeMode = RecentTasksController.MODE_LAUNCHER
                         }
                     }
                     onSwitchTask(task, rect) { switched ->
                         if (!switched && cardExitTaskId == task.taskId) {
                             cardExitTaskId = null
+                            activeMode = RecentTasksController.MODE_RECENTS
                             activeRoute = RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
+                            onReportHomeMode(RecentTasksController.MODE_RECENTS)
                             scope.launch { sceneProgress.animateTo(1f, routeTween) }
                         }
                     }

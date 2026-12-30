@@ -216,6 +216,59 @@ class TakeoverHomeViewModel : ViewModel() {
         scheduleBoundsPush()
     }
 
+    fun moveWorkspaceItem(context: Context, fromPage: Int, fromIndex: Int, toPage: Int, toIndex: Int) {
+        val current = _uiState.value
+        val fromList = current.workspacePages.getOrNull(fromPage) ?: return
+        if (fromIndex !in fromList.indices || toPage !in current.workspacePages.indices) return
+        if (toPage == fromPage && toIndex == fromIndex) return
+        val item = fromList[fromIndex]
+        val pages = current.workspacePages.map { it.toMutableList() }.toMutableList()
+        pages[fromPage].removeAt(fromIndex)
+        val target = pages[toPage]
+        if (toPage == fromPage && toIndex.coerceIn(0, target.size) == fromIndex) return
+        target.add(toIndex.coerceIn(0, target.size), item)
+        _uiState.update { it.copy(workspacePages = pages) }
+        persistWorkspace(context)
+    }
+
+    fun moveDockItem(context: Context, fromIndex: Int, toIndex: Int) {
+        val current = _uiState.value
+        if (fromIndex !in current.dockItems.indices || toIndex !in current.dockItems.indices) return
+        if (fromIndex == toIndex) return
+        val dock = current.dockItems.toMutableList()
+        val item = dock.removeAt(fromIndex)
+        dock.add(toIndex.coerceIn(0, dock.size), item)
+        _uiState.update { it.copy(dockItems = dock) }
+        persistWorkspace(context)
+    }
+
+    fun moveItemToDock(context: Context, fromPage: Int, fromIndex: Int, toDockIndex: Int) {
+        val current = _uiState.value
+        if (current.dockItems.size >= MAX_DOCK_ITEMS) return
+        val fromList = current.workspacePages.getOrNull(fromPage) ?: return
+        if (fromIndex !in fromList.indices) return
+        val item = fromList[fromIndex]
+        val pages = current.workspacePages.map { it.toMutableList() }
+        pages[fromPage].removeAt(fromIndex)
+        val dock = current.dockItems.toMutableList()
+        dock.add(toDockIndex.coerceIn(0, dock.size), item)
+        _uiState.update { it.copy(workspacePages = pages, dockItems = dock) }
+        persistWorkspace(context)
+    }
+
+    fun moveDockItemToPage(context: Context, fromDockIndex: Int, toPage: Int, toIndex: Int) {
+        val current = _uiState.value
+        if (fromDockIndex !in current.dockItems.indices) return
+        if (toPage !in current.workspacePages.indices) return
+        val item = current.dockItems[fromDockIndex]
+        val dock = current.dockItems.toMutableList()
+        dock.removeAt(fromDockIndex)
+        val pages = current.workspacePages.map { it.toMutableList() }
+        pages[toPage].add(toIndex.coerceIn(0, pages[toPage].size), item)
+        _uiState.update { it.copy(dockItems = dock, workspacePages = pages) }
+        persistWorkspace(context)
+    }
+
     private fun readPinnedApps(context: Context): Map<String, Int> =
         context.getConfigString(AppConfig.LAUNCHER_PINNED_APPS)
             .split(';')
@@ -452,6 +505,11 @@ class TakeoverHomeViewModel : ViewModel() {
         onFailure: () -> Unit = {},
     ) {
         val effectiveBounds = sourceBounds ?: cardPreviewBoundsMap[task.taskId]
+        android.util.Log.i(
+            "TakeoverRecents",
+            "switchToTask task=${task.taskId} pkg=${task.packageName} sourceBounds=$sourceBounds " +
+                "fallbackBounds=${cardPreviewBoundsMap[task.taskId]} effective=$effectiveBounds",
+        )
         viewModelScope.launch(Dispatchers.IO) {
             val activeSession = TakeoverSessionHolder.session.value
             val switched = if (activeSession != null && activeSession.asBinder().isBinderAlive) {
@@ -635,6 +693,7 @@ class TakeoverHomeViewModel : ViewModel() {
         const val DEFAULT_WORKSPACE_PAGES = 3
         const val DOCK_DEFAULT_COUNT = 4
         const val DEFAULT_PAGE_CAPACITY = 12
+        const val MAX_DOCK_ITEMS = 5
     }
 
     private fun extractTasksFromIntent(intent: Intent): List<RecentTaskItem>? {

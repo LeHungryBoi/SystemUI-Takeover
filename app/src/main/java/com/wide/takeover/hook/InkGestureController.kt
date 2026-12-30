@@ -58,7 +58,6 @@ internal class InkGestureController(
             val mode = InkGestureLogic.classifyDown(x, y, cfg)
             if (mode == InkGestureLogic.Mode.NONE) return false
             if (mode == InkGestureLogic.Mode.BOTTOM && !isBottomGestureAllowed()) return false
-            if (mode == InkGestureLogic.Mode.SIDE && !isSideGestureAllowed(if (x < cfg.screenWidthPx / 2f) true else false)) return false
 
             val isLeft = x < cfg.screenWidthPx / 2f
             session = InkGestureLogic.Session(mode, x, y, isLeft)
@@ -295,14 +294,6 @@ internal class InkGestureController(
     private fun isBottomGestureAllowed(): Boolean {
         val action = resolveBottomAction()
         return action.isEmpty() || action in BOTTOM_ALLOWED_ACTIONS
-    }
-
-    private fun isSideGestureAllowed(isLeft: Boolean): Boolean {
-        val zone = if (isLeft) "left" else "right"
-        val gesture = if (isLeft) "swipe_right" else "swipe_left"
-        val direct = resolveConfig(AppConfig.gestureAction(zone, gesture), "")
-        if (direct.isNotEmpty() && direct != "none" && direct != "back") return false
-        return true
     }
 
     private fun resolveBottomAction(): String {

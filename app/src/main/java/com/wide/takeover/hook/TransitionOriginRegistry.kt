@@ -150,7 +150,16 @@ internal object TransitionOriginRegistry {
         return entry
     }
 
-    fun consumePendingOriginForCandidates(
+    fun clearPendingAppToRecents() {
+        pendingAppToRecents = null
+    }
+
+    /**
+     * Non-destructive lookup used when a transition is requested. The entry stays in the registry
+     * until the remote animation actually starts, so a discarded or merged transition request can
+     * never swallow the only origin hint for the real animation.
+     */
+    fun peekPendingOriginForCandidates(
         taskIds: Set<Int>,
         packages: Set<String>,
         nowMs: Long = SystemClock.uptimeMillis(),
@@ -161,11 +170,22 @@ internal object TransitionOriginRegistry {
             return null
         }
         val matchesTask = current.taskId != null && current.taskId in taskIds
-        val matchesPkg = current.kind == OriginKind.ICON &&
-            !current.packageName.isNullOrBlank() && current.packageName in packages
-        if (!matchesTask && !matchesPkg) return null
-        pendingOrigin = null
+        val matchesPkg = !current.packageName.isNullOrBlank() && current.packageName in packages
+        return if (matchesTask || matchesPkg) current else null
+    }
+
+    fun consumePendingOriginForCandidates(
+        taskIds: Set<Int>,
+        packages: Set<String>,
+        nowMs: Long = SystemClock.uptimeMillis(),
+    ): PendingOrigin? {
+        val current = peekPendingOriginForCandidates(taskIds, packages, nowMs) ?: return null
+        if (pendingOrigin === current) pendingOrigin = null
         return current
+    }
+
+    fun consumePendingOriginIfSame(origin: PendingOrigin) {
+        if (pendingOrigin === origin) pendingOrigin = null
     }
 
     fun consumePendingOriginDetails(
@@ -179,8 +199,7 @@ internal object TransitionOriginRegistry {
             return null
         }
         val matchesTask = current.taskId != null && current.taskId == taskId
-        val matchesPkg = current.kind == OriginKind.ICON &&
-            !current.packageName.isNullOrBlank() && current.packageName == packageName
+        val matchesPkg = !current.packageName.isNullOrBlank() && current.packageName == packageName
         return if (matchesTask || matchesPkg) {
             pendingOrigin = null
             current

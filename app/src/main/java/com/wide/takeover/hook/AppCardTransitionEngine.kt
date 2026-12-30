@@ -20,6 +20,8 @@ internal class AppCardTransitionEngine private constructor(
     private val targetTaskId: Int,
     private val screenCornerRadiusPx: Float,
     private val cardCornerRadiusPx: Float,
+    private val parentOffsetX: Float,
+    private val parentOffsetY: Float,
     private val txSetMatrix: Method?,
     private val txSetCornerRadius: Method?,
     private val txSetScale: Method?,
@@ -56,8 +58,8 @@ internal class AppCardTransitionEngine private constructor(
             fullBounds = fullBounds,
         )
 
-        // Leash position in parent (transition leash) coordinates is screen-aligned for full-screen tasks.
-        tx.setPosition(primaryLeash, frame.left, frame.top)
+        // Screen-space rect converted into the leash parent's local coordinates.
+        tx.setPosition(primaryLeash, frame.left - parentOffsetX, frame.top - parentOffsetY)
         applyMatrix(tx, primaryLeash, frame.liveScale)
         txSetLocalCrop?.invoke(tx, primaryLeash, 0f, 0f, frame.cropRightLocal, frame.cropBottomLocal)
         txSetCornerRadius?.invoke(tx, primaryLeash, frame.cornerRadiusPx.coerceAtLeast(0f))
@@ -78,7 +80,7 @@ internal class AppCardTransitionEngine private constructor(
         try {
             runCatching {
                 if (primaryLeash.isValid) {
-                    restoreTx.setPosition(primaryLeash, fullBounds.left, fullBounds.top)
+                    restoreTx.setPosition(primaryLeash, fullBounds.left - parentOffsetX, fullBounds.top - parentOffsetY)
                     applyMatrix(restoreTx, primaryLeash, 1f)
                     txSetLocalCrop?.invoke(restoreTx, primaryLeash, 0f, 0f, 0f, 0f)
                     restoreTx.setCrop(primaryLeash, null as Rect?)
@@ -155,6 +157,8 @@ internal class AppCardTransitionEngine private constructor(
             targetTaskId: Int,
             screenCornerRadiusPx: Float,
             cardCornerRadiusPx: Float,
+            parentOffsetX: Float = 0f,
+            parentOffsetY: Float = 0f,
             txSetMatrix: Method?,
             txSetCornerRadius: Method?,
         ): AppCardTransitionEngine? {
@@ -175,6 +179,8 @@ internal class AppCardTransitionEngine private constructor(
                     targetTaskId = targetTaskId,
                     screenCornerRadiusPx = screenCornerRadiusPx,
                     cardCornerRadiusPx = cardCornerRadiusPx,
+                    parentOffsetX = parentOffsetX,
+                    parentOffsetY = parentOffsetY,
                     txSetMatrix = txSetMatrix,
                     txSetCornerRadius = txSetCornerRadius,
                     txSetScale = txSetScale,

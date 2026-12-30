@@ -89,6 +89,7 @@ internal object RecentTasksController {
                 route = RecentsMotion.ROUTE_LAUNCHER_TO_RECENTS
             }
             TransitionOriginRegistry.updateHomeMode(mode)
+            diagnosticLog("RecentTasks: openUnifiedHome mode=$mode route=$route targetTaskId=$targetTaskId")
             val intent = buildHomeIntent(
                 mode = mode,
                 tasks = null,
@@ -369,7 +370,22 @@ internal object RecentTasksController {
 
         override fun switchToTaskWithBounds(taskId: Int, sourceBounds: Rect?): Boolean {
             if (!isAllowedCaller(context, allowedUid, "switchToTaskWithBounds", log)) return false
-            TransitionOriginRegistry.recordPendingTaskSwitch(taskId, sourceBounds)
+            val resolvedBounds = sourceBounds?.takeUnless { it.isEmpty }
+                ?: TransitionOriginRegistry.getRecentsCardBounds(taskId)?.let { bounds ->
+                    Rect(
+                        bounds.left.toInt(),
+                        bounds.top.toInt(),
+                        bounds.right.toInt(),
+                        bounds.bottom.toInt(),
+                    )
+                }
+            TransitionOriginRegistry.recordPendingTaskSwitch(taskId, resolvedBounds)
+            TransitionOriginRegistry.updateHomeMode(MODE_LAUNCHER)
+            log(
+                "RecentTasks: switchToTaskWithBounds task=$taskId " +
+                    "sourceBounds=${sourceBounds?.let(::rectShortString) ?: "null"} " +
+                    "resolvedBounds=${resolvedBounds?.let(::rectShortString) ?: "null"}",
+            )
             return switchToTask(taskId)
         }
 
@@ -387,7 +403,22 @@ internal object RecentTasksController {
             if (!isAllowedCaller(context, allowedUid, "launchAppWithBounds", log)) return false
             val pkg = packageName?.trim().orEmpty()
             if (pkg.isBlank()) return false
-            TransitionOriginRegistry.recordPendingLaunch(pkg, sourceBounds)
+            val resolvedBounds = sourceBounds?.takeUnless { it.isEmpty }
+                ?: TransitionOriginRegistry.getIconBounds(pkg)?.let { bounds ->
+                    Rect(
+                        bounds.left.toInt(),
+                        bounds.top.toInt(),
+                        bounds.right.toInt(),
+                        bounds.bottom.toInt(),
+                    )
+                }
+            TransitionOriginRegistry.recordPendingLaunch(pkg, resolvedBounds)
+            TransitionOriginRegistry.updateHomeMode(MODE_LAUNCHER)
+            log(
+                "RecentTasks: launchAppWithBounds pkg=$pkg " +
+                    "sourceBounds=${sourceBounds?.let(::rectShortString) ?: "null"} " +
+                    "resolvedBounds=${resolvedBounds?.let(::rectShortString) ?: "null"}",
+            )
             val token = Binder.clearCallingIdentity()
             return try {
                 mainHandler.post {
@@ -461,6 +492,9 @@ internal object RecentTasksController {
         log("RecentTasks: could not resolve app UID: ${t.javaClass.simpleName}: ${t.message}")
         -1
     }
+
+    private fun rectShortString(rect: Rect): String =
+        "(${rect.left},${rect.top},${rect.right},${rect.bottom})"
 
     private fun resolveTopActivityComponent(context: Context): ComponentName? {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null

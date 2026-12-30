@@ -25,18 +25,18 @@ class InkGestureLogicTest {
     @Test
     fun bottomTwoStageRoutesByDragAndForegroundScene() {
         val maxDrag = cfg.maxBottomDragPx // 480
-        // Short swipe (< threshold) and tap always HOME (Home action is no-op on Launcher, return on Recents).
+        // Short swipe (< threshold) enters Recents (iOS-style); inside Recents it returns Home.
         val shortApp = InkGestureLogic.Session(InkGestureLogic.Mode.BOTTOM, 540f, 2380f, false).apply {
             onMove(540f, 2380f - maxDrag * 0.5f, 1000L, cfg)
         }
-        assertEquals(InkGestureLogic.BottomOutcome.HOME, shortApp.releaseBottom(false, cfg).outcome)
+        assertEquals(InkGestureLogic.BottomOutcome.RECENTS, shortApp.releaseBottom(false, cfg).outcome)
         assertEquals(InkGestureLogic.BottomOutcome.HOME, shortApp.releaseBottom(true, cfg).outcome)
 
-        // Stage 2 in App or Launcher -> RECENTS; inside Recents -> HOME (back to Launcher).
+        // Stage 2 (long drag past threshold) returns Home; inside Recents it also returns Home.
         val longDrag = InkGestureLogic.Session(InkGestureLogic.Mode.BOTTOM, 540f, 2380f, false).apply {
             onMove(540f, 2380f - maxDrag - 10f, 1000L, cfg)
         }
-        assertEquals(InkGestureLogic.BottomOutcome.RECENTS, longDrag.releaseBottom(false, cfg).outcome)
+        assertEquals(InkGestureLogic.BottomOutcome.HOME, longDrag.releaseBottom(false, cfg).outcome)
         assertEquals(InkGestureLogic.BottomOutcome.HOME, longDrag.releaseBottom(true, cfg).outcome)
 
         val ink = InkGestureLogic.bottomInk(longDrag, cfg, nowMs = 1500L)
